@@ -4,6 +4,8 @@ import {key,type City} from './city'
 const cube=new T.BoxGeometry().toNonIndexed(),ball=new T.DodecahedronGeometry(.5)
 const cylinder=(top:number,n=12)=>new T.CylinderGeometry(top,.5,1,n).toNonIndexed()
 const round=cylinder(.5),point=cylinder(0,4).rotateY(Math.PI/4),spire=cylinder(0,8),trunk=cylinder(.37)
+point.computeVertexNormals()
+spire.computeVertexNormals()
 const dark='#374e4f',cream='#fff3cd',wood='#ad6742',iron='#30484b',teal='#46877b'
 const greens=['#609347','#92b342','#427c50','#326747','#a5bb49']
 export function random(x:number,z:number){
@@ -32,7 +34,7 @@ export class Model {
   this.parts.push(g)
  }
  box(...args:Parameters<Model['add']> extends [unknown,...infer A]?A:never){this.add(cube,...args)}
- mesh(mat:T.Material){
+ mesh<M extends T.Material>(mat:M){
   const g=mergeGeometries(this.parts)
   const m=new T.Mesh(g,mat)
   m.receiveShadow=m.castShadow=true
@@ -84,7 +86,7 @@ export class Model {
     }
    })
   })
-  const pitch=.23
+  const pitch=.31
   this.add(point,roof,0,h+pitch/2,0,(w+.1)*Math.SQRT2,pitch,(d+.1)*Math.SQRT2)
   this.box(roof,0,h,0,w+.095,.047,d+.095)
   this.box(wall,-.2,h+.18,-.09,.105,.29,.12)
