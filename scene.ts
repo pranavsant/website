@@ -191,8 +191,12 @@ export function home() {
 let city: City = {}
 let banks: City = {}
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-export function draw(next: City, changed?: string) {
-  if (city === next) {
+let previewingTerrain = false
+export function draw(next: City, changed?: string, preview = false) {
+  // The last preview can already be the exact draft being committed.
+  const finishTerrain = previewingTerrain && !preview
+  previewingTerrain = preview
+  if (city === next && !finishTerrain) {
     hide()
     return
   }
@@ -207,6 +211,7 @@ export function draw(next: City, changed?: string) {
   const previous = banks
   banks = withTreeBanks(city)
   if (
+    finishTerrain ||
     ids.some(
       (k) =>
         land(old[k]) !== land(city[k]) ||
@@ -215,7 +220,7 @@ export function draw(next: City, changed?: string) {
         old[k]?.[3]?.link !== city[k]?.[3]?.link,
     )
   )
-    updateShore(rebuildTerrain(banks, city))
+    updateShore(rebuildTerrain(banks, city, preview))
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]

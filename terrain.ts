@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { waterfront } from './waterfront'
+import { waterfront, previewWaterfront } from './waterfront'
 import { random } from './models'
 import { key, resolution, type City } from './city'
 
@@ -22,12 +22,25 @@ const matte = new T.MeshStandardMaterial()
 const block = new T.BoxGeometry()
 const details: T.InstancedMesh[] = []
 export const docks: { x: number; z: number }[] = []
+let settled:
+  | { field: Float32Array; coast: ReturnType<typeof waterfront> }
+  | undefined
 function dressBanks(
   city: City,
   original: City,
   field: Float32Array,
   indices: number[],
+  preview: boolean,
 ) {
+  // Keep the last completed layout for the whole stroke. A moving bank
+  // may cover existing details, but it cannot spawn new ones mid-drag.
+  if (!preview)
+    settled = { field, coast: waterfront(original, field, stride, indices) }
+  if (!settled) return // First stroke after loading an empty map
+  const coast = preview
+    ? previewWaterfront(settled.coast, settled.field, field, stride)
+    : settled.coast
+
   for (const mesh of details) {
     terrain.remove(mesh)
     mesh.dispose()
@@ -38,6 +51,7 @@ function dressBanks(
   const pose = new T.Object3D()
   for (const i of indices) {
     const f = field[i]
+    if (preview && f !== settled.field[i]) continue
     const stone = f > 0.48 && f < 0.65
     if (!stone && f < 0.94) continue
     const u = i % stride,
@@ -97,7 +111,6 @@ function dressBanks(
     details.push(mesh)
     shapes.length = colors.length = 0
   }
-  const coast = waterfront(original, field, stride, indices)
   for (const boxes of [false, true]) {
     for (const { x, z, angle, k, quay, rocky, dock, sheltered } of coast) {
       const rand = random(Math.round(x * 53), Math.round(z * 53))
@@ -214,7 +227,7 @@ function dressBanks(
   }
 }
 
-export function rebuildTerrain(city: City, original: City) {
+export function rebuildTerrain(city: City, original: City, preview: boolean) {
   const sums = new Uint32Array(stride * stride)
   let left = stride,
     right = 0,
@@ -329,6 +342,6 @@ export function rebuildTerrain(city: City, original: City) {
   geom.setIndex(indices)
   geom.computeVertexNormals()
   geom.computeBoundingSphere()
-  dressBanks(city, original, field, banks)
+  dressBanks(city, original, field, banks, preview)
   return shore
 }

@@ -166,3 +166,28 @@ export function waterfront(
   }
   return stations
 }
+
+// Sample the original anchor, including the length of a jetty. Use the
+// settled field as a reference so sub-tile changes never reseed the coast.
+export function previewWaterfront(
+  coast: ReturnType<typeof waterfront>,
+  before: Float32Array,
+  field: Float32Array,
+  stride: number,
+) {
+  return coast.filter(({ x, z, angle, dock }) => {
+    const nx = Math.sin(angle),
+      nz = Math.cos(angle)
+    function changed(d: number, u = 0) {
+      const i =
+        Math.round(stride / 2 + (x + nx * d + nz * u) * resolution) +
+        stride * Math.round(stride / 2 + (z + nz * d - nx * u) * resolution)
+      return Math.abs(field[i] - before[i]) > 0.065
+    }
+    if (changed(0)) return false
+    return (
+      !dock ||
+      ![0.25, 0.5, 0.8].some((d) => changed(d, -0.17) || changed(d, 0.17))
+    )
+  })
+}

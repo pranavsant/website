@@ -85,7 +85,11 @@ export function attachGestures(
     pending = 0
     if (!stroke) return
     if (stroke.draft !== rendered) {
-      draw(stroke.draft, lastHit)
+      draw(
+        stroke.draft,
+        lastHit,
+        stroke.tool === 'Land' || stroke.tool === 'Water',
+      )
       rendered = stroke.draft
     }
     pick(...last, stroke.tool, size, true, true)

@@ -281,3 +281,35 @@ test('piers are spaced on open water and stone quays follow nearby development',
   assert.ok(developed.filter((p) => p.quay).every((p) => p.x > 0))
   assert.deepEqual(waterfront(land.draft, ...coast), shore)
 })
+
+import { previewWaterfront } from './waterfront.ts'
+test('dragging freezes untouched shoreline details and hides covered piers', () => {
+  const land = new Stroke({}, 'Land', 2)
+  for (let x = -2; x <= 2; x++)
+    for (let z = -2; z <= 2; z++) land.stamp(x + ',' + z, [x, z])
+  const [before, stride, vertices] = roundCoast()
+  const coast = waterfront(land.draft, before, stride, vertices)
+  const pier = coast.find((p) => p.dock)
+  assert.ok(pier)
+  const untouched = coast.filter(
+    (p) => Math.hypot(p.x - pier.x, p.z - pier.z) > 2,
+  )
+  assert.ok(untouched.length > 20)
+  for (const value of [0, 1]) {
+    const field = before.slice()
+    let previous = coast
+    for (let step = 1; step <= 12; step++) {
+      for (let i = 0; i < field.length; i++) {
+        const x = ((i % stride) - stride / 2) / resolution,
+          z = (Math.floor(i / stride) - stride / 2) / resolution
+        if (Math.hypot(x - pier.x, z - pier.z) < step / 8) field[i] = value
+      }
+      const preview = previewWaterfront(coast, before, field, stride)
+      assert.ok(preview.every((p) => previous.includes(p)))
+      assert.ok(untouched.every((p) => preview.includes(p)))
+      assert.ok(!preview.includes(pier))
+      previous = preview
+    }
+  }
+  assert.deepEqual(previewWaterfront(coast, before, before, stride), coast)
+})
