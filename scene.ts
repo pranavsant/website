@@ -1,3 +1,4 @@
+import { bounds, framing, type Extent } from './framing'
 import { terrain, rebuildTerrain } from './terrain'
 import {
   addSea,
@@ -42,8 +43,8 @@ Object.assign(sun.shadow.camera, {
   right: 10,
   top: 10,
   bottom: -10,
-  near: 0.1,
-  far: 35,
+  near: -15,
+  far: 63,
 })
 sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.mapSize.set(2048, 2048)
@@ -95,22 +96,63 @@ let angle = 0.59,
   zoom = 1,
   span = 10
 const target = new T.Vector3()
+let extents: Extent[] = []
+let fit = framing(extents, innerWidth, innerHeight)
+let motion: { from: typeof fit; to: typeof fit; start: number } | undefined
+function desired() {
+  return framing(extents, innerWidth, innerHeight, angle, pitch)
+}
+export function frameCity(city: City, animate = true) {
+  extents = bounds(city)
+  const range = extents.reduce(
+    (r, item) => Math.max(r, Math.hypot(item.x, item.z) + item.top + 1),
+    10,
+  )
+  const shadow = sun.shadow.camera
+  if (shadow.right !== range) {
+    shadow.right = shadow.top = range
+    shadow.left = shadow.bottom = -range
+    shadow.updateProjectionMatrix()
+    renderer.shadowMap.needsUpdate = true
+  }
+  const to = desired()
+  motion = undefined
+  if (animate && !reduced.matches) {
+    if (
+      Object.keys(to).every(
+        (k) =>
+          Math.abs(fit[k as keyof typeof fit] - to[k as keyof typeof fit]) <
+          0.001,
+      )
+    )
+      return
+    motion = { from: { ...fit }, to, start: performance.now() + 110 }
+  } else {
+    fit = to
+    camera()
+  }
+}
+function advanceCamera(now: number) {
+  if (!motion || surfaces || now < motion.start) return
+  const { from, to, start } = motion
+  const t = Math.min(1, (now - start) / 430),
+    smooth = t * t * (3 - 2 * t)
+  for (const k of ['x', 'y', 'z', 'span'] as const)
+    fit[k] = T.MathUtils.lerp(from[k], to[k], smooth)
+  if (t === 1) motion = undefined
+  hide()
+  camera()
+}
 function camera() {
   const aspect = innerWidth / innerHeight
-  span =
-    Math.max(
-      innerHeight < 740 ? 10.35 : 9.65,
-      (aspect < 0.8 ? 10.25 : 11.5) / aspect,
-    ) / zoom
+  span = fit.span / zoom
   cam.top = span / 2
   cam.bottom = -cam.top
   cam.right = (span * aspect) / 2
   cam.left = -cam.right
-  target.y =
-    0.25 +
-    (innerWidth < 700 ? -0.017 : innerHeight < 740 ? -0.02 : 0.006) * span
+  target.set(fit.x, fit.y, fit.z)
   cam.position
-    .setFromSphericalCoords(35, Math.PI / 2 - pitch, angle)
+    .setFromSphericalCoords(46, Math.PI / 2 - pitch, angle)
     .add(target)
   cam.lookAt(target)
   cam.updateProjectionMatrix()
@@ -120,6 +162,8 @@ function camera() {
 export function resize() {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.setSize(innerWidth, innerHeight)
+  motion = undefined
+  fit = desired()
   camera()
 }
 resize()
@@ -127,6 +171,8 @@ window.addEventListener('resize', resize)
 export function rotate(dx: number, dy: number) {
   angle -= dx * 0.007
   pitch = T.MathUtils.clamp(pitch + dy * 0.005, 0.24, 1.34)
+  motion = undefined
+  fit = desired()
   camera()
 }
 export function magnify(f: number) {
@@ -137,6 +183,8 @@ export function home() {
   angle = 0.59
   pitch = 0.515
   zoom = 1
+  motion = undefined
+  fit = desired()
   camera()
 }
 let city: City = {}
@@ -430,6 +478,7 @@ function frame(now: number) {
   requestAnimationFrame(frame)
   const active = [...lots.values()].some((m) => m.userData.start)
   if (!active && now - last < 32) return
+  advanceCamera(now)
   const lightChanged = updateLight(
     reduced.matches ? 1 : 1 - Math.exp(-(now - last) / 210),
   )

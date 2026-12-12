@@ -19,7 +19,7 @@ import {
   MoveHorizontal,
   ZoomIn,
 } from 'lucide'
-import { draw, renderer, hide, home, lighting } from './scene'
+import { frameCity, draw, renderer, hide, home, lighting } from './scene'
 import { attachGestures } from './gestures'
 import { initial, type City, type Kind } from './city'
 import { icons } from './tools'
@@ -51,7 +51,7 @@ ${['Small', 'Medium', 'Large'].map((name, i) => `<button aria-label="${name} bru
       '',
     )}<button data-tool="Hand" aria-pressed="false" title="Explore without editing (7)"><i data-lucide="hand"></i>Hand</button></div>
 <div class="panel" id="history">${button('undo', 'Undo', 'undo-2')}${button('redo', 'Redo', 'redo-2')}<b></b>${button('reset', 'Restore starting city', 'rotate-ccw')}</div>
-<div class="panel" id="view">${button('center', 'Return to starting view', 'scan')}${button('light', 'Switch to sunset', 'sun')}<b></b>${button('photo', 'Download city as PNG', 'camera')}</div>
+<div class="panel" id="view">${button('center', 'Fit city in view', 'scan')}${button('light', 'Switch to sunset', 'sun')}<b></b>${button('photo', 'Download city as PNG', 'camera')}</div>
 <div role="status" id="toast"></div>
 <dialog aria-labelledby="title">${button('close', 'Close', 'x')}<article></article></dialog>`,
 )
@@ -106,6 +106,7 @@ try {
   city = initial()
   draw(city)
 }
+frameCity(city, false)
 const past: City[] = [],
   future: City[] = []
 const undo = $('undo') as HTMLButtonElement,
@@ -114,6 +115,7 @@ undo.disabled = redo.disabled = true
 function apply(next: City, id?: string) {
   city = next
   draw(next, id)
+  frameCity(next)
   undo.disabled = !past.length
   redo.disabled = !future.length
   try {

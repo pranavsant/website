@@ -149,3 +149,39 @@ test('wide water brush preserves its nine-lot footprint in the original town', (
   assert.deepEqual(water.draft, {})
   assert.equal(Object.keys(town).length, 9)
 })
+
+import { bounds, framing } from './framing.ts'
+import { initial } from './city.ts'
+test('camera centers uneven expansion, even after rotating or resizing', () => {
+  const city = initial()
+  const growth = new Stroke(city, 'Land', 2)
+  for (let x = 4; x <= 13; x++) growth.stamp(x + ',0', [x, 0])
+  const items = bounds(growth.draft)
+  assert.ok(framing(items, 1280, 800).x > 3)
+  for (const [w, h] of [
+    [1280, 800],
+    [390, 844],
+    [844, 390],
+  ]) {
+    for (const angle of [0.59, 1.57, 3.9]) {
+      const { x, z, y, span } = framing(items, w, h, angle)
+      const c = Math.cos(angle),
+        s = Math.sin(angle)
+      const sides = items.flatMap((lot) => {
+        const u = (lot.x - x) * c - (lot.z - z) * s
+        const r = Math.abs(c) * lot.halfX + Math.abs(s) * lot.halfZ
+        const v = -((lot.x - x) * s + (lot.z - z) * c) * Math.sin(0.515)
+        assert.ok(v + (lot.top - y) * Math.cos(0.515) < span * 0.45)
+        assert.ok(v - (0.2 + y) * Math.cos(0.515) > -span * 0.39)
+        return [u - r, u + r]
+      })
+      assert.ok(Math.abs(Math.max(...sides) + Math.min(...sides)) < 1e-6)
+      assert.ok(Math.max(...sides) <= ((span * w) / h) * 0.431)
+    }
+  }
+  assert.deepEqual(
+    framing(bounds(JSON.parse(JSON.stringify(growth.draft))), 1280, 800),
+    framing(items, 1280, 800),
+  )
+  assert.ok(framing([], 1280, 800).span > 0)
+})
