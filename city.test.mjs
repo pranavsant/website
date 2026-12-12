@@ -66,3 +66,31 @@ test('small erase can remove individual painted trees and restore water', () => 
   assert.deepEqual(erase.draft, {})
   assert.equal(trees.draft['0,0'][2].points.length, 2)
 })
+
+import { groundAt } from './city.ts'
+test('land merges across lot edges and water only carves the brushed channel', () => {
+  const land = new Stroke({}, 'Land', 2)
+  land.stamp('0,0', [0, 0])
+  assert.ok(groundAt(land.draft, 0.5, 0))
+  const water = new Stroke(land.draft, 'Water')
+  for (let i = -20; i <= 20; i++) {
+    const z = i / 10,
+      x = 0.5 + 0.24 * Math.sin(z * 3)
+    water.stamp(Math.round(x) + ',' + Math.round(z), [x, z])
+  }
+  assert.ok(!groundAt(water.draft, 0.5, 0))
+  assert.ok(groundAt(water.draft, 0, 0))
+  assert.ok(groundAt(water.draft, 1, 0))
+  assert.ok(groundAt(land.draft, 0.5, 0))
+  assert.deepEqual(JSON.parse(JSON.stringify(water.draft)), water.draft)
+})
+test('erasing a planted tree restores its painted land', () => {
+  const land = new Stroke({}, 'Land')
+  land.stamp('0,0', [0, 0])
+  const tree = new Stroke(land.draft, 'Trees')
+  tree.stamp('0,0', [0, 0])
+  assert.equal(tree.draft['0,0'][0], 'Trees')
+  const erase = new Stroke(tree.draft, 'Erase')
+  erase.stamp('0,0', [0, 0])
+  assert.deepEqual(erase.draft, land.draft)
+})

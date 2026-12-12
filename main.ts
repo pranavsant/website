@@ -224,13 +224,14 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Use <strong>Trees</strong> on open ground or water. <strong>Erase</strong> removes one layer per pass. <strong>Water</strong> clears everything. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. Scroll or pinch to zoom.</p><p>Press 1–7 for tools, Z to undo, Y to redo and H to reset the view.</p>`,
+    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. On the original town, Water clears a whole lot. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to reset the view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close()
 }
 const sizes: Partial<Record<Kind | 'Hand', number>> = {
+  Land: 1,
   Trees: 0,
   Erase: 0,
   Water: 0,
@@ -273,7 +274,17 @@ window.addEventListener('keydown', (e) => {
     if (k === 'h') recenter()
     if (k === '[' || k === ']')
       selectSize((sizes[tool] ?? 0) + (k === ']' ? 1 : -1))
-    buttons[+k - 1]?.click()
+    const shortcut = [
+      'House',
+      'Tower',
+      'Trees',
+      'Water',
+      'Bridge',
+      'Erase',
+      'Hand',
+      'Land',
+    ][+k - 1]
+    if (shortcut) buttons.find((b) => b.dataset.tool === shortcut)?.click()
   }
 })
 

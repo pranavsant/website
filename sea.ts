@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { City } from './city'
+import { resolution, type City } from './city'
 
 // Render the island from below the waterline, then break its inverted image
 // into thin wavelets. Only the water shader needs to run between edits.
@@ -107,6 +107,24 @@ export function updateShore(city: City) {
   ctx.fillStyle = 'white'
   for (const id of Object.keys(city)) {
     if (city[id][0] === 'Bridge') continue
+    const soil = city[id][3]
+    if (soil) {
+      const [x, z] = id.split(',').map(Number)
+      const scale = 32 / resolution
+      ctx.globalAlpha = 0.57
+      soil.rows.forEach((row, v) => {
+        for (let u = 0; u < resolution; u++)
+          if (row & (1 << u))
+            ctx.fillRect(
+              496 + x * 32 + u * scale,
+              496 + z * 32 + v * scale,
+              scale,
+              scale,
+            )
+      })
+      ctx.globalAlpha = 1
+      continue
+    }
     const grove = city[id][2]
     if (grove?.island) {
       for (const [x, z] of grove.points) {

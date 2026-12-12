@@ -566,7 +566,7 @@ export function lot(city: City, x: number, z: number) {
       )
     })
   }
-  if (grove?.island) return m
+  if (grove?.island || city[key(x, z)][3]) return m
   const park = kind === 'Trees',
     beacon = kind === 'Beacon'
   m.box('#bc9979', 0, -0.165, 0, 1, 0.29, 1)
@@ -575,7 +575,13 @@ export function lot(city: City, x: number, z: number) {
     const a = (i * Math.PI) / 2
     const neighbor =
       city[key(x + Math.round(Math.sin(a)), z + Math.round(Math.cos(a)))]
-    if (neighbor && neighbor[0] !== 'Bridge' && !neighbor[2]?.island) continue
+    if (
+      neighbor &&
+      !neighbor[3] &&
+      neighbor[0] !== 'Bridge' &&
+      !neighbor[2]?.island
+    )
+      continue
     const landing =
       neighbor?.[0] === 'Bridge' && neighbor[1] === (i % 2 ? 1 : 2)
     m.local(0, 0, 0, a, () => {

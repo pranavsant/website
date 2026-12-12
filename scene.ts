@@ -1,3 +1,4 @@
+import { terrain, rebuildTerrain } from './terrain'
 import {
   addSea,
   alignReflection,
@@ -51,6 +52,7 @@ const mat = new T.MeshStandardMaterial({
   side: T.DoubleSide,
 })
 addSea(scene)
+scene.add(terrain)
 const lots = new Map<string, T.Mesh>(),
   fleet: T.Mesh[] = []
 const ring = new T.Mesh(
@@ -162,15 +164,16 @@ export function draw(next: City, changed?: string) {
     m.geometry.dispose()
     lots.delete(id)
   }
+  const ids = Object.keys({ ...old, ...city })
+  const reshaped = ids.some((k) => old[k]?.[3]?.rows !== next[k]?.[3]?.rows)
+  if (reshaped) rebuildTerrain(city)
   const land = (tile: City[string]) =>
     tile?.[2]?.island ? tile : Boolean(tile && tile[0] !== 'Bridge')
-  if (
-    Object.keys({ ...old, ...city }).some((k) => land(old[k]) !== land(city[k]))
-  )
+  if (reshaped || ids.some((k) => land(old[k]) !== land(city[k])))
     updateShore(city)
   for (const id of Object.keys(city)) {
     const [x, z] = id.split(',').map(Number)
-    if (lots.has(id)) continue
+    if (lots.has(id) || city[id][0] === 'Land') continue
     const m = lot(city, x, z).mesh(mat)
     m.position.set(x, 0, z)
     m.updateMatrixWorld()
@@ -221,7 +224,7 @@ export function pick(
     new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
     cam,
   )
-  if (tool === 'Trees') {
+  if (tool === 'Trees' || tool === 'Land') {
     if (!ray.ray.intersectPlane(plane, ground)) return
     const { x: a, z: b } = ground
     if (Math.max(Math.abs(a), Math.abs(b)) >= 14.5) return
@@ -244,6 +247,16 @@ export function pick(
       : hit.object.name
   const [a, b] = id.split(',').map(Number)
   if (Math.max(Math.abs(a), Math.abs(b)) > 14) return
+  if (tool === 'Water') {
+    const p =
+      hit.object === water ? ray.ray.intersectPlane(plane, ground)! : hit.point
+    if (show) {
+      circle.scale.setScalar(brushRadius(tool, size))
+      circle.position.set(p.x, 0.025, p.z)
+      circle.visible = true
+    }
+    return { id, point: [p.x, p.z] as Point }
+  }
   const result = { id, point: [hit.point.x, hit.point.z] as Point }
   if (tool === 'Erase' && !size && city[id]?.[2]?.points.length) {
     if (show) {

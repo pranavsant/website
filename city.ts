@@ -1,4 +1,5 @@
 export type Kind =
+  | 'Land'
   | 'House'
   | 'Tower'
   | 'Trees'
@@ -11,7 +12,8 @@ export type Point = [number, number]
 // Painted trees keep exact world coordinates. Old saves without a third field
 // still use the original three-tree garden.
 export type Grove = { garden: boolean; island?: boolean; points: Point[] }
-export type City = Record<string, [Kind, number, Grove?]>
+export type Ground = { rows: number[] }
+export type City = Record<string, [Kind, number, (Grove | null)?, Ground?]>
 export const key = (x: number, z: number) => x + ',' + z
 export function initial() {
   const city: City = {}
@@ -44,6 +46,73 @@ export function initial() {
   )
   return city
 }
+// Each row stores 16 sub-tile samples in a bit mask. Updating a brush
+// copies only touched masks so previous strokes remain safe to undo.
+export const resolution = 16
+export function groundAt(city: City, x: number, z: number) {
+  const a = Math.round(x),
+    b = Math.round(z)
+  const rows = city[key(a, b)]?.[3]?.rows
+  if (!rows) return false
+  const u = Math.floor((x - a + 0.5) * resolution),
+    v = Math.floor((z - b + 0.5) * resolution)
+  return !!(rows[v] & (1 << u))
+}
+function sculpt(
+  city: City,
+  x: number,
+  z: number,
+  radius: number,
+  add: boolean,
+) {
+  let next = city
+  for (let a = Math.round(x - radius); a <= Math.round(x + radius); a++) {
+    for (let b = Math.round(z - radius); b <= Math.round(z + radius); b++) {
+      if (!inBounds(a, b)) continue
+      const id = key(a, b),
+        tile = city[id]
+      if (tile ? !tile[3] : !add) continue
+      const rows = tile?.[3]?.rows.slice() ?? Array<number>(resolution).fill(0)
+      let changed = false
+      for (let v = 0; v < resolution; v++) {
+        const dz = b - 0.5 + (v + 0.5) / resolution - z
+        const width = radius * radius - dz * dz
+        if (width <= 0) continue
+        const half = Math.sqrt(width)
+        const lo = Math.max(
+          0,
+          Math.ceil((x - a + 0.5 - half) * resolution - 0.5),
+        )
+        const hi = Math.min(
+          resolution,
+          Math.floor((x - a + 0.5 + half) * resolution - 0.5) + 1,
+        )
+        if (hi <= lo) continue
+        const bits = (1 << hi) - (1 << lo)
+        const value = add ? rows[v] | bits : rows[v] & ~bits
+        if (rows[v] !== value) {
+          rows[v] = value
+          changed = true
+        }
+      }
+      if (!changed) continue
+      if (next === city) next = { ...city }
+      if (!rows.some(Boolean)) {
+        delete next[id]
+        continue
+      }
+      const ground = { ...tile?.[3], rows }
+      const points = tile?.[2]?.points.filter(
+        ([u, v]) => add || Math.hypot(u - x, v - z) > radius + 0.09,
+      )
+      if (points?.length)
+        next[id] = ['Trees', 1, { garden: false, points }, ground]
+      else next[id] = ['Land', 1, null, ground]
+    }
+  }
+  return next
+}
+
 // Bridge tiles store their axis in the second field (1 = east-west, 2 = north-south).
 // A pier on the same axis can serve as the landing of a new span.
 export function crossing(city: City, id: string) {
@@ -71,7 +140,12 @@ export function crossing(city: City, id: string) {
 export function edit(city: City, id: string, tool: Kind) {
   const next = { ...city },
     old = city[id]
-  if (tool === 'Bridge') {
+  if (tool === 'Erase' && old?.[3] && old[0] !== 'Land') {
+    next[id] =
+      old[1] > 1
+        ? [old[0], old[1] - 1, old[2], old[3]]
+        : ['Land', 1, null, old[3]]
+  } else if (tool === 'Bridge') {
     const span = crossing(city, id)
     if (!span) return
     for (const cell of span.cells) next[cell] = ['Bridge', span.axis]
@@ -79,6 +153,7 @@ export function edit(city: City, id: string, tool: Kind) {
     if (!old) return
     if (
       tool === 'Water' ||
+      old[0] === 'Land' ||
       old[0] === 'Square' ||
       old[0] === 'Bridge' ||
       old[2]?.island
@@ -100,8 +175,10 @@ export const gardenOffsets: Point[] = [
   [-0.21, 0.23],
 ]
 export function brushRadius(tool: Kind, size: number) {
+  if (tool === 'Land') return [0.55, 1.12, 1.85][size]
+  if (tool === 'Water') return [0.29, 0.62, 1.12][size]
   if (tool === 'Trees') return [0.18, 0.62, 1.12][size]
-  if (tool === 'Erase' || tool === 'Water') return [0, 1.08, 1.75][size]
+  if (tool === 'Erase') return [0, 1.08, 1.75][size]
   return 0
 }
 function inBounds(x: number, z: number) {
@@ -113,8 +190,12 @@ function plant(city: City, x: number, z: number) {
     b = Math.round(z),
     id = key(a, b),
     tile = city[id]
-  if (!inBounds(a, b) || (tile && tile[0] !== 'Trees' && tile[0] !== 'Square'))
+  if (
+    !inBounds(a, b) ||
+    (tile && tile[0] !== 'Land' && tile[0] !== 'Trees' && tile[0] !== 'Square')
+  )
     return
+  if (tile?.[3] && !groundAt(city, x, z)) return
   // Look across tile edges too, so a stroke crossing a seam stays evenly spaced.
   for (let i = a - 1; i <= a + 1; i++)
     for (let j = b - 1; j <= b + 1; j++) {
@@ -131,6 +212,7 @@ function plant(city: City, x: number, z: number) {
         if (near[2]?.points.some(([u, v]) => Math.hypot(x - u, z - v) < 0.36))
           return
       } else if (
+        near[0] !== 'Land' &&
         near[0] !== 'Square' &&
         Math.max(Math.abs(i - x), Math.abs(j - z)) < 0.59
       )
@@ -141,7 +223,8 @@ function plant(city: City, x: number, z: number) {
     island: !tile,
     points: [],
   }
-  city[id] = ['Trees', 1, { ...grove, points: [...grove.points, [x, z]] }]
+  const planted: Grove = { ...grove, points: [...grove.points, [x, z]] }
+  city[id] = tile?.[3] ? ['Trees', 1, planted, tile[3]] : ['Trees', 1, planted]
   return true
 }
 
@@ -160,6 +243,14 @@ export class Stroke {
     this.draft = city
   }
   stamp(id: string, [x, z]: Point) {
+    if (this.tool === 'Land' || this.tool === 'Water') {
+      const old = this.draft[id]
+      this.draft = sculpt(this.draft, x, z, this.radius, this.tool === 'Land')
+      if (this.tool === 'Water' && old && !old[3]) {
+        this.draft = edit(this.draft, id, 'Water') ?? this.draft
+      }
+      return
+    }
     if (this.tool === 'Trees') {
       if (
         this.lastTree &&
@@ -193,7 +284,12 @@ export class Stroke {
         )
         if (points.length === grove.points.length) return
         this.draft = { ...this.draft }
-        if (points.length) this.draft[id] = ['Trees', 1, { ...grove, points }]
+        if (tile[3])
+          this.draft[id] = points.length
+            ? ['Trees', 1, { ...grove, points }, tile[3]]
+            : ['Land', 1, null, tile[3]]
+        else if (points.length)
+          this.draft[id] = ['Trees', 1, { ...grove, points }]
         else if (grove.island) delete this.draft[id]
         else this.draft[id] = grove.garden ? ['Trees', 1] : ['Square', 1]
         return
