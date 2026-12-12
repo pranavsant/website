@@ -1,5 +1,5 @@
 import { bounds, framing, type Extent } from './framing'
-import { terrain, rebuildTerrain } from './terrain'
+import { docks, terrain, rebuildTerrain } from './terrain'
 import {
   addSea,
   alignReflection,
@@ -210,11 +210,12 @@ export function draw(next: City, changed?: string) {
     ids.some(
       (k) =>
         land(old[k]) !== land(city[k]) ||
+        old[k]?.[0] !== city[k]?.[0] ||
         old[k]?.[3]?.site !== city[k]?.[3]?.site ||
         old[k]?.[3]?.link !== city[k]?.[3]?.link,
     )
   )
-    updateShore(rebuildTerrain(banks))
+    updateShore(rebuildTerrain(banks, city))
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]
@@ -516,6 +517,7 @@ function frame(now: number) {
       const a = x + u * s * Math.cos(m.rotation.y),
         b = z - u * s * Math.sin(m.rotation.y)
       return (
+        docks.some((d) => Math.hypot(a - d.x, b - d.z) < 0.69) ||
         groundAt(banks, a, b) ||
         banks[key(Math.round(a), Math.round(b))]?.[0] === 'Bridge'
       )

@@ -230,3 +230,54 @@ test('a narrow canal follows the same curve through town and painted ground', ()
   assert.deepEqual(water.draft['0,1'], ['Tower', 1])
   assert.deepEqual(land.draft['0,0'], ['House', 2])
 })
+
+import { waterfront, waterline } from './waterfront.ts'
+import { resolution } from './city.ts'
+
+function roundCoast(inner = 0) {
+  const stride = 160
+  const field = new Float32Array(stride * stride)
+  const vertices = []
+  for (let i = 0; i < field.length; i++) {
+    const r =
+      Math.hypot(
+        (i % stride) - stride / 2,
+        Math.floor(i / stride) - stride / 2,
+      ) / resolution
+    const depth = inner ? Math.min(r - inner, 3 - r) : 3 - r
+    field[i] = Math.max(0, Math.min(1, 0.5 + depth * 2))
+    if (field[i] > 0.01) vertices.push(i)
+  }
+  return [field, stride, vertices]
+}
+test('waterfront follows the actual coast with outward facing, evenly spaced stones', () => {
+  const points = waterline(...roundCoast(0.33))
+  assert.ok(points.length > 80)
+  for (const [i, p] of points.entries()) {
+    const q = points[(i + 1) % points.length]
+    assert.ok(Math.abs(Math.hypot(p.x, p.z) - 3) < 0.01)
+    assert.ok(Math.abs(Math.hypot(p.x - q.x, p.z - q.z) - 0.21) < 0.01)
+    assert.ok(p.x * Math.sin(p.angle) + p.z * Math.cos(p.angle) > 2.99)
+  }
+})
+test('piers are spaced on open water and stone quays follow nearby development', () => {
+  const land = new Stroke({}, 'Land', 2)
+  for (let x = -2; x <= 2; x++)
+    for (let z = -2; z <= 2; z++) land.stamp(x + ',' + z, [x, z])
+  const coast = roundCoast(1.4)
+  const shore = waterfront(land.draft, ...coast)
+  assert.ok(!shore.some((p) => p.quay))
+  const docks = shore.filter((p) => p.dock)
+  assert.ok(docks.length > 0)
+  for (const d of docks) {
+    assert.ok(Math.hypot(d.x, d.z) > 2.9)
+    assert.ok(
+      docks.every((p) => p === d || Math.hypot(p.x - d.x, p.z - d.z) > 4.7),
+    )
+  }
+  const built = edit(land.draft, '2,0', 'House', [2, 0])
+  const developed = waterfront(built, ...coast)
+  assert.ok(developed.some((p) => p.quay))
+  assert.ok(developed.filter((p) => p.quay).every((p) => p.x > 0))
+  assert.deepEqual(waterfront(land.draft, ...coast), shore)
+})

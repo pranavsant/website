@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { waterfront } from './waterfront'
 import { random } from './models'
 import { key, resolution, type City } from './city'
 
@@ -14,12 +15,24 @@ export const terrain = new T.Mesh(new T.BufferGeometry(), material)
 terrain.receiveShadow = true
 terrain.visible = false
 
-// A single instanced mesh for shoreline stones, little shrubs and flowers.
+// Batch the shoreline details into two instanced meshes.
 // World-space seeds keep untouched banks still as the brush moves.
 const pebble = new T.DodecahedronGeometry(0.5)
 const matte = new T.MeshStandardMaterial()
-let details: T.InstancedMesh | undefined
-function dressBanks(city: City, field: Float32Array, indices: number[]) {
+const block = new T.BoxGeometry()
+const details: T.InstancedMesh[] = []
+export const docks: { x: number; z: number }[] = []
+function dressBanks(
+  city: City,
+  original: City,
+  field: Float32Array,
+  indices: number[],
+) {
+  for (const mesh of details) {
+    terrain.remove(mesh)
+    mesh.dispose()
+  }
+  details.length = docks.length = 0
   const shapes: T.Matrix4[] = [],
     colors: T.Color[] = []
   const pose = new T.Object3D()
@@ -72,20 +85,136 @@ function dressBanks(city: City, field: Float32Array, indices: number[]) {
         )
     }
   }
-  if (details) {
-    terrain.remove(details)
-    details.dispose()
+  function batch(geometry: T.BufferGeometry) {
+    if (!shapes.length) return
+    const mesh = new T.InstancedMesh(geometry, matte, shapes.length)
+    mesh.receiveShadow = mesh.castShadow = true
+    shapes.forEach((shape, i) => {
+      mesh.setMatrixAt(i, shape)
+      mesh.setColorAt(i, colors[i])
+    })
+    terrain.add(mesh)
+    details.push(mesh)
+    shapes.length = colors.length = 0
   }
-  details = new T.InstancedMesh(pebble, matte, shapes.length)
-  details.receiveShadow = details.castShadow = true
-  shapes.forEach((shape, i) => {
-    details!.setMatrixAt(i, shape)
-    details!.setColorAt(i, colors[i])
-  })
-  terrain.add(details)
+  const coast = waterfront(original, field, stride, indices)
+  for (const boxes of [false, true]) {
+    for (const { x, z, angle, k, quay, rocky, dock, sheltered } of coast) {
+      const rand = random(Math.round(x * 53), Math.round(z * 53))
+      const nx = Math.sin(angle),
+        nz = Math.cos(angle)
+      function add(
+        u: number,
+        y: number,
+        d: number,
+        w: number,
+        h: number,
+        depth: number,
+        color: string,
+      ) {
+        pose.position.set(x + nx * d + nz * u, y, z + nz * d - nx * u)
+        pose.rotation.set(
+          boxes ? 0 : 0.23,
+          angle + (boxes ? 0 : rand() * 2),
+          boxes ? 0 : rand() * 0.42,
+        )
+        pose.scale.set(w, h, depth)
+        pose.updateMatrix()
+        shapes.push(pose.matrix.clone())
+        colors.push(new T.Color(color))
+      }
+      if (!boxes) {
+        if (
+          rocky &&
+          !dock &&
+          (!quay || rand() < 0.32) &&
+          (!sheltered || rand() < 0.45)
+        ) {
+          const size = (0.2 + rand() * 0.23) * (sheltered ? 0.58 : 1)
+          const d = quay ? 0.17 : sheltered ? -0.025 : 0.03 + rand() * 0.1
+          add(
+            0,
+            -0.18,
+            d,
+            size,
+            size * 0.85,
+            size * 0.91,
+            rand() < 0.5 ? '#a88e7a' : '#beaa91',
+          )
+          add(
+            0.11,
+            -0.19,
+            d + 0.11,
+            size * 0.58,
+            size * 0.5,
+            size * 0.61,
+            '#d6b695',
+          )
+          if (!quay && rand() < 0.32) {
+            add(0.02, -0.02, -0.21, 0.23, 0.19, 0.22, '#678e42')
+            add(-0.1, -0.01, -0.24, 0.15, 0.14, 0.16, '#9cb24c')
+          }
+        }
+        continue
+      }
+      if (quay) {
+        add(
+          0,
+          -0.123,
+          -0.065,
+          0.237,
+          0.251,
+          0.235,
+          k % 2 ? '#c89e7b' : '#d6b18c',
+        )
+        const step = (k % 2) * 0.002
+        add(
+          0,
+          0.008 + step,
+          -0.09,
+          0.246,
+          0.04,
+          0.312,
+          k % 2 ? '#eacda5' : '#e8c89f',
+        )
+        add(0, 0.031 + step, 0.036, 0.239, 0.022, 0.071, '#fff1ca')
+        if (k % 9 === 2 && !dock) {
+          add(0, 0.06, -0.19, 0.068, 0.095, 0.068, '#3c504d')
+          add(0, 0.226, -0.19, 0.024, 0.305, 0.024, '#34494a')
+          add(0, 0.345, -0.19, 0.097, 0.032, 0.097, '#334548')
+          add(0, 0.413, -0.19, 0.083, 0.111, 0.083, '#ffca57')
+          add(0, 0.473, -0.19, 0.128, 0.032, 0.128, '#304c4d')
+          add(0, 0.506, -0.19, 0.067, 0.038, 0.067, '#304c4d')
+        }
+        if (k % 4 === 0 && !dock) {
+          add(0, -0.075, 0.09, 0.053, 0.36, 0.053, '#845640')
+          add(0, 0.106, 0.09, 0.06, 0.025, 0.06, '#ffe5bc')
+        }
+      }
+      if (dock) {
+        docks.push({ x: x + nx * 0.41, z: z + nz * 0.41 })
+        for (let n = 0; n < 11; n++)
+          add(
+            0,
+            -0.011,
+            -0.18 + n * 0.101,
+            0.41,
+            0.055,
+            0.096,
+            n % 2 ? '#bc7748' : '#d19461',
+          )
+        for (const u of [-0.18, 0.18])
+          for (const d of [0.14, 0.78]) {
+            add(u, -0.082, d, 0.057, 0.375, 0.057, '#7e5240')
+            add(u, 0.108, d, 0.063, 0.027, 0.063, '#fff1cb')
+          }
+      }
+    }
+    batch(boxes ? block : pebble)
+  }
 }
 
-export function rebuildTerrain(city: City) {
+export function rebuildTerrain(city: City, original: City) {
   const sums = new Uint32Array(stride * stride)
   let left = stride,
     right = 0,
@@ -200,6 +329,6 @@ export function rebuildTerrain(city: City) {
   geom.setIndex(indices)
   geom.computeVertexNormals()
   geom.computeBoundingSphere()
-  dressBanks(city, field, banks)
+  dressBanks(city, original, field, banks)
   return shore
 }
