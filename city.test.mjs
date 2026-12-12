@@ -67,7 +67,7 @@ test('small erase can remove individual painted trees and restore water', () => 
   assert.equal(trees.draft['0,0'][2].points.length, 2)
 })
 
-import { groundAt } from './city.ts'
+import { groundAt, withTreeBanks } from './city.ts'
 test('land merges across lot edges and water only carves the brushed channel', () => {
   const land = new Stroke({}, 'Land', 2)
   land.stamp('0,0', [0, 0])
@@ -140,14 +140,19 @@ test('cutting away a distant bank removes the unsupported crossing', () => {
   assert.equal(cut.draft['0,0'], undefined)
   assert.equal(connected['0,0'][0], 'Bridge')
 })
-test('wide water brush preserves its nine-lot footprint in the original town', () => {
+test('a pond inside town keeps dry corners and trees outside the cut', () => {
   const town = {}
   for (let x = -1; x <= 1; x++)
     for (let z = -1; z <= 1; z++) town[x + ',' + z] = garden
   const water = new Stroke(town, 'Water', 2)
   water.stamp('0,0', [0, 0])
-  assert.deepEqual(water.draft, {})
+  assert.equal(water.draft['0,0'], undefined)
+  assert.equal(groundAt(water.draft, 1, 0), false)
+  assert.equal(groundAt(water.draft, 1.3, 0), true)
+  assert.equal(groundAt(water.draft, 1, 1), true)
+  assert.equal(water.draft['1,1'][0], 'Trees')
   assert.equal(Object.keys(town).length, 9)
+  assert.equal(groundAt(town, 0, 0), true)
 })
 
 import { bounds, framing } from './framing.ts'
@@ -184,4 +189,44 @@ test('camera centers uneven expansion, even after rotating or resizing', () => {
     framing(items, 1280, 800),
   )
   assert.ok(framing([], 1280, 800).span > 0)
+})
+
+test('tree banks merge across parcel boundaries and can be carved and refilled', () => {
+  const trees = new Stroke({}, 'Trees')
+  for (const x of [0.47, 0.92, 6]) trees.stamp('0,0', [x, 0])
+  const banks = withTreeBanks(trees.draft)
+  assert.ok(groundAt(banks, 0.51, 0.4))
+  assert.ok(!groundAt(banks, 0.51, 0.54))
+  const land = new Stroke(trees.draft, 'Land', 1)
+  land.stamp('0,1', [0.3, 0.87])
+  assert.ok(groundAt(land.draft, 0.51, 0.54))
+  assert.equal(land.draft['6,0'], trees.draft['6,0'])
+  for (const x of [0.47, 0.92]) assert.ok(groundAt(land.draft, x, -0.38))
+  const water = new Stroke(land.draft, 'Water')
+  water.stamp('0,0', [0.4, 0])
+  assert.ok(!groundAt(water.draft, 0.51, 0))
+  assert.equal(water.draft['0,0'][0], 'Land')
+  assert.equal(water.draft['1,0'][0], 'Trees')
+  const refill = new Stroke(water.draft, 'Land')
+  refill.stamp('0,0', [0.4, 0])
+  assert.ok(groundAt(refill.draft, 0.51, 0))
+  assert.equal(trees.draft['0,0'][2].island, true)
+})
+
+test('a narrow canal follows the same curve through town and painted ground', () => {
+  const land = new Stroke(
+    { '0,0': ['House', 2], '0,1': ['Tower', 1] },
+    'Land',
+    2,
+  )
+  land.stamp('0,0', [0, 0])
+  const water = new Stroke(land.draft, 'Water')
+  for (let i = -15; i <= 15; i++)
+    water.stamp(Math.round(i / 10) + ',0', [i / 10, 0])
+  for (let i = -15; i <= 15; i++) {
+    assert.ok(!groundAt(water.draft, i / 10, 0))
+    assert.ok(groundAt(water.draft, i / 10, 0.44))
+  }
+  assert.deepEqual(water.draft['0,1'], ['Tower', 1])
+  assert.deepEqual(land.draft['0,0'], ['House', 2])
 })

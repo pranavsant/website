@@ -14,6 +14,7 @@ import { boat, lot, Model } from './models'
 import {
   buildingSite,
   groundAt,
+  withTreeBanks,
   type City,
   key,
   crossing,
@@ -188,6 +189,7 @@ export function home() {
   camera()
 }
 let city: City = {}
+let banks: City = {}
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 export function draw(next: City, changed?: string) {
   if (city === next) {
@@ -197,35 +199,38 @@ export function draw(next: City, changed?: string) {
   // Rebuild only edited lots and neighbors whose exposed edges changed.
   const old = city
   city = next
+  const ids = Object.keys({ ...old, ...city })
+  const land = (tile: City[string]) =>
+    tile?.[2]?.island
+      ? tile
+      : (tile?.[3]?.rows ?? Boolean(tile && tile[0] !== 'Bridge'))
+  const previous = banks
+  banks = withTreeBanks(city)
+  if (
+    ids.some(
+      (k) =>
+        land(old[k]) !== land(city[k]) ||
+        old[k]?.[3]?.site !== city[k]?.[3]?.site ||
+        old[k]?.[3]?.link !== city[k]?.[3]?.link,
+    )
+  )
+    updateShore(rebuildTerrain(banks))
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]
     if (
       old[id] === next[id] &&
-      edges.every(
-        (k) =>
-          old[k] === next[k] ||
-          (old[k]?.[0] === 'Trees' &&
-            next[k]?.[0] === 'Trees' &&
-            old[k][2]?.island === next[k][2]?.island),
-      )
+      (next[id][2]?.island || edges.every((k) => previous[k] === banks[k]))
     )
       continue
     scene.remove(m)
     m.geometry.dispose()
     lots.delete(id)
   }
-  const ids = Object.keys({ ...old, ...city })
-  const reshaped = ids.some((k) => old[k]?.[3]?.rows !== next[k]?.[3]?.rows)
-  if (reshaped) rebuildTerrain(city)
-  const land = (tile: City[string]) =>
-    tile?.[2]?.island ? tile : Boolean(tile && tile[0] !== 'Bridge')
-  if (reshaped || ids.some((k) => land(old[k]) !== land(city[k])))
-    updateShore(city)
   for (const id of Object.keys(city)) {
     const [x, z] = id.split(',').map(Number)
     if (lots.has(id) || city[id][0] === 'Land') continue
-    const m = lot(city, x, z).mesh(mat)
+    const m = lot(banks, x, z).mesh(mat)
     m.position.set(x, 0, z)
     m.updateMatrixWorld()
     m.name = id
@@ -270,13 +275,14 @@ export function pick(
   tool: Kind,
   size: number,
   show = false,
+  painting = false,
 ) {
   if (show) hide()
   ray.setFromCamera(
     new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
     cam,
   )
-  if (tool === 'Trees' || tool === 'Land') {
+  if (tool === 'Trees' || tool === 'Land' || (tool === 'Water' && painting)) {
     if (!ray.ray.intersectPlane(plane, ground)) return
     const { x: a, z: b } = ground
     if (Math.max(Math.abs(a), Math.abs(b)) >= 14.5) return
@@ -317,15 +323,21 @@ export function pick(
     }
     return { id, point }
   }
-  if (tool === 'Water' && (!city[id] || city[id][3])) {
-    const p =
-      hit.object === water ? ray.ray.intersectPlane(plane, ground)! : hit.point
+  if (tool === 'Water' && onPlane) {
+    // A tap can target an elevated roof. Held strokes always trace the
+    // ground plane, so passing a tall building cannot kink the canal.
+    const roof = ['House', 'Tower', 'Beacon'].includes(city[id]?.[0])
+    const p = roof ? (city[id]?.[3]?.site ?? { x: a, z: b }) : onPlane
     if (show) {
       circle.scale.setScalar(brushRadius(tool, size))
-      circle.position.set(p.x, p.y + 0.025, p.z)
+      circle.position.set(p.x, roof ? hit.point.y + 0.025 : 0.025, p.z)
       circle.visible = true
     }
-    return { id, point: [p.x, p.z] as Point }
+    return {
+      id:
+        city[id]?.[0] === 'Bridge' ? id : key(Math.round(p.x), Math.round(p.z)),
+      point: [p.x, p.z] as Point,
+    }
   }
   const sample = tool === 'Bridge' && onPlane ? onPlane : hit.point
   const result = { id, point: [sample.x, sample.z] as Point }
@@ -500,8 +512,14 @@ function frame(now: number) {
     )
     m.scale.setScalar(s)
     m.rotation.set(0.052 * Math.sin(t * 2 + i), 0.38 + i * 0.21, 0)
-    const tile = city[key(Math.round(x), Math.round(z))]
-    m.visible = !tile || (!!tile[3] && !tile[3].site && !groundAt(city, x, z))
+    m.visible = ![-0.4, 0, 0.4].some((u) => {
+      const a = x + u * s * Math.cos(m.rotation.y),
+        b = z - u * s * Math.sin(m.rotation.y)
+      return (
+        groundAt(banks, a, b) ||
+        banks[key(Math.round(a), Math.round(b))]?.[0] === 'Bridge'
+      )
+    })
   })
   gulls.forEach((g, i) => {
     g.rotation.set(

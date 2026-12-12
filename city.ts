@@ -54,8 +54,9 @@ export const resolution = 16
 export function groundAt(city: City, x: number, z: number) {
   const a = Math.round(x),
     b = Math.round(z)
-  const rows = city[key(a, b)]?.[3]?.rows
-  if (!rows) return false
+  const tile = city[key(a, b)]
+  const rows = tile?.[3]?.rows
+  if (!rows) return !!tile && tile[0] !== 'Bridge' && !tile[2]?.island
   const u = Math.floor((x - a + 0.5) * resolution),
     v = Math.floor((z - b + 0.5) * resolution)
   return !!(rows[v] & (1 << u))
@@ -106,8 +107,7 @@ export function buildingSite(
     for (let r = 0.5; r <= 1.75; r += 0.125) {
       const px = x + dx * r,
         pz = z + dz * r
-      const adjacent = city[key(Math.round(px), Math.round(pz))]
-      if (groundAt(city, px, pz) || (adjacent && !adjacent[3])) continue
+      if (groundAt(city, px, pz)) continue
       sx += dx * (1.85 - r)
       sz += dz * (1.85 - r)
       break
@@ -124,6 +124,7 @@ function sculpt(
   z: number,
   radius: number,
   add: boolean,
+  ownDraft = false,
 ) {
   let next = city
   for (let a = Math.round(x - radius); a <= Math.round(x + radius); a++) {
@@ -131,10 +132,26 @@ function sculpt(
       if (!inBounds(a, b)) continue
       const id = key(a, b),
         tile = city[id]
-      if (tile ? !tile[3] : !add) continue
+      if (!tile && !add) continue
+      if (tile && !tile[3]) {
+        if (tile[0] === 'Bridge') {
+          if (!add || ownDraft) continue
+        } else if (add) continue
+        // A grazing stroke should not knock down the next row of houses.
+        if (
+          !add &&
+          tile[0] !== 'Trees' &&
+          Math.hypot(x - a, z - b) > radius + 0.42
+        )
+          continue
+      }
       const rows = tile?.[3]?.rows.length
         ? tile[3].rows.slice()
-        : Array<number>(resolution).fill(0)
+        : Array<number>(resolution).fill(
+            tile && !tile[3] && tile[0] !== 'Bridge'
+              ? (1 << resolution) - 1
+              : 0,
+          )
       let changed = false
       for (let v = 0; v < resolution; v++) {
         const dz = b - 0.5 + (v + 0.5) / resolution - z
@@ -158,13 +175,16 @@ function sculpt(
         }
       }
       if (!changed) continue
-      if (next === city) next = { ...city }
+      if (!ownDraft && next === city) next = { ...city }
       if (!rows.some(Boolean)) {
         delete next[id]
         continue
       }
       const ground = { ...tile?.[3], rows }
-      delete ground.link
+      if (ground.link) {
+        next[id] = ['Bridge', 1, null, ground]
+        continue
+      }
       if (ground.site && tile) {
         const { x: u, z: v } = ground.site
         if (add || Math.hypot(x - u, z - v) > radius + 0.44) {
@@ -173,13 +193,53 @@ function sculpt(
         }
         delete ground.site
       }
-      const points = tile?.[2]?.points.filter(
+      const trees = tile?.[2]?.points ?? []
+      const garden = tile?.[0] === 'Trees' && tile[2]?.garden !== false
+      const originals = garden
+        ? gardenOffsets.map(([u, v]): Point => [u + a, v + b])
+        : []
+      const points = [...trees, ...originals].filter(
         ([u, v]) => add || Math.hypot(u - x, v - z) > radius + 0.09,
       )
       if (points?.length)
         next[id] = ['Trees', 1, { garden: false, points }, ground]
       else next[id] = ['Land', 1, null, ground]
     }
+  }
+  return next
+}
+
+// Freehand trees bring a small bank with them. Rasterize connected groves
+// only when a terrain brush touches them, so erasing a distant tree still
+// removes its own little island. The renderer uses the same operation.
+export function withTreeBanks(city: City, x = 0, z = 0, radius = Infinity) {
+  const banks = new Set<string>()
+  for (const [id, tile] of Object.entries(city)) {
+    const grove = tile[2]
+    if (
+      grove?.island &&
+      grove.points.some(([u, v]) => Math.hypot(u - x, v - z) <= radius + 0.46)
+    )
+      banks.add(id)
+  }
+  if (!banks.size) return city
+  // Include adjacent grove tiles whose banks cross into the affected cells.
+  for (const id of banks) {
+    const [a, b] = id.split(',').map(Number)
+    for (let i = a - 1; i <= a + 1; i++)
+      for (let j = b - 1; j <= b + 1; j++) {
+        const k = key(i, j)
+        if (city[k]?.[2]?.island) banks.add(k)
+      }
+  }
+  const next = { ...city }
+  for (const id of banks) delete next[id]
+  for (const id of banks)
+    for (const [u, v] of city[id][2]!.points)
+      sculpt(next, u, v, 0.46, true, true)
+  for (const id of banks) {
+    const { points } = city[id][2]!
+    next[id] = ['Trees', 1, { points, garden: false }, next[id][3]]
   }
   return next
 }
@@ -332,7 +392,7 @@ export const gardenOffsets: Point[] = [
 ]
 export function brushRadius(tool: Kind, size: number) {
   if (tool === 'Land') return [0.55, 1.12, 1.85][size]
-  if (tool === 'Water') return [0.29, 0.62, 1.12][size]
+  if (tool === 'Water') return [0.34, 0.67, 1.16][size]
   if (tool === 'Trees') return [0.18, 0.62, 1.12][size]
   if (tool === 'Erase') return [0, 1.08, 1.75][size]
   return 0
@@ -400,43 +460,38 @@ export class Stroke {
   tool: Kind
   radius: number
   draft: City
-  private size: number
   private visited = new Set<string>()
   private lastTree?: Point
   private sequence = 0
   constructor(city: City, tool: Kind, size = 0) {
     this.tool = tool
-    this.size = size
     this.radius = brushRadius(tool, size)
     this.draft = city
   }
   stamp(id: string, [x, z]: Point) {
     if (this.tool === 'Land' || this.tool === 'Water') {
-      const old = this.draft[id]
-      if (this.tool === 'Water' && old?.[3]?.link) {
-        this.draft = removeLink(this.draft, id)
+      const before = this.draft
+      const old = before[id]
+      const add = this.tool === 'Land'
+      if (!add && old?.[0] === 'Bridge') {
+        this.draft = edit(before, id, 'Water')!
         return
       }
-      const before = this.draft
-      this.draft = sculpt(before, x, z, this.radius, this.tool === 'Land')
-      if (this.tool === 'Water' && old && !old[3]) {
-        // Keep the original lot-wide brush for built-up quays.
+      // A freestanding pier has no surrounding bank to carve into.
+      if (!add && old && !old[3] && !old[2]?.island) {
         const [a, b] = id.split(',').map(Number)
-        const radius = brushRadius('Erase', this.size)
-        const range = Math.floor(radius)
-        for (let i = -range; i <= range; i++)
-          for (let j = -range; j <= range; j++) {
-            const cell = key(a + i, b + j)
-            if (
-              Math.hypot(i, j) > radius ||
-              !this.draft[cell] ||
-              this.draft[cell][3]
-            )
-              continue
-            if (this.draft === before) this.draft = { ...before }
-            delete this.draft[cell]
-          }
+        if (
+          ![key(a + 1, b), key(a - 1, b), key(a, b + 1), key(a, b - 1)].some(
+            (k) => before[k],
+          )
+        ) {
+          this.draft = edit(before, id, 'Water')!
+          return
+        }
       }
+      const land = withTreeBanks(before, x, z, this.radius)
+      const shaped = sculpt(land, x, z, this.radius, add)
+      if (shaped !== land) this.draft = shaped
       if (this.draft !== before) this.draft = trimCrossings(this.draft)
       return
     }

@@ -1,15 +1,18 @@
 import * as T from 'three'
-import { resolution, type City } from './city'
+import { stride } from './terrain'
 
 // Render the island from below the waterline, then break its inverted image
 // into thin wavelets. Only the water shader needs to run between edits.
 const level = -0.2
 const reflection = new T.WebGLRenderTarget(1, 1, { depthBuffer: true })
 const mirror = new T.OrthographicCamera()
-const shore = document.createElement('canvas')
-shore.width = shore.height = 1024
-const ctx = shore.getContext('2d')!
-const mask = new T.CanvasTexture(shore)
+const mask = new T.DataTexture(
+  new Uint8Array(stride * stride * 2),
+  stride,
+  stride,
+  T.RGFormat,
+)
+mask.minFilter = mask.magFilter = T.LinearFilter
 const uniforms = {
   shore: { value: mask },
   reflection: { value: reflection.texture },
@@ -61,10 +64,13 @@ const sea = new T.ShaderMaterial({
    float t=time;
    float wave=sin(p.y*22.+p.x*2.+t*1.7)+.6*sin(p.y*39.-p.x*3.-t*2.);
    float fine=sin(p.y*93.+p.x*5.+t*2.6+wave);
-   float f=texture2D(shore,(pos+.025*wave)*vec2(1.,-1.)/32.+.5).a;
+   vec2 bank=texture2D(shore,(pos+.018*wave)/32.+.5+.5/${stride}.).rg;
+   float f=bank.g;
+   float edge=bank.r;
    float sky=smoothstep(-.11,1.03,uvScreen.y);
    vec3 day=mix(vec3(.42,.78,.83),vec3(.96,.97,.93),sky);
-   day=mix(day,vec3(.26,.79,.76),smoothstep(.002,.36,f));
+   day=mix(day,vec3(.24,.73,.75),smoothstep(.015,.58,f)*.87);
+   day=mix(day,vec3(.46,.85,.78),smoothstep(.05,.48,edge));
    // Warm band of broken light between the viewer and the low western sun.
    float streak=uvScreen.x-.25+.013*wave+.005*fine;
    float glow=exp(-streak*streak*34.)*(1.-.8*smoothstep(.68,.91,uvScreen.y));
@@ -78,8 +84,8 @@ const sea = new T.ShaderMaterial({
    vec3 tint=pow(reflected.rgb,vec3(.4545));
    float strength=mix(.21,.48,night)*(.84+.16*fine);
    water=mix(water,tint,reflected.a*strength*smoothstep(.14,.26,uvScreen.y));
-   float crest=1.-smoothstep(.008,.036,abs(f-.22-.034*sin(t*1.3+p.x*4.)));
-   water=mix(water,vec3(.86,1.,.95),(.45*crest+smoothstep(.29,.4,f))*(1.-night*.78));
+   float crest=1.-smoothstep(.008,.036,abs(edge-.33-.028*sin(t*1.3+p.x*4.)));
+   water=mix(water,vec3(.86,1.,.95),(.26*crest+.55*smoothstep(.37,.49,edge))*(1.-night*.78));
    float sparkle=glints(p*vec2(1.45,4.1))+.63*glints(p*vec2(2.3,5.2)+8.6);
    water+=sunset*glow*vec3(.26,.21,.12)*smoothstep(1.,1.9,wave+.6*fine)*(.35+.65*sin(p.x*9.+p.y*7.+wave)*sin(p.x*9.+p.y*7.+wave));
    water+=.004*(wave+.5*fine);
@@ -102,46 +108,8 @@ export function addSea(scene: T.Scene) {
   scene.add(water, shade)
 }
 let dirty = true
-export function updateShore(city: City) {
-  ctx.clearRect(0, 0, 1024, 1024)
-  ctx.fillStyle = 'white'
-  for (const id of Object.keys(city)) {
-    if (city[id][0] === 'Bridge' && !city[id][3]) continue
-    const soil = city[id][3]
-    if (soil) {
-      const [x, z] = id.split(',').map(Number)
-      const scale = 32 / resolution
-      ctx.globalAlpha = 0.57
-      soil.rows.forEach((row, v) => {
-        for (let u = 0; u < resolution; u++)
-          if (row & (1 << u))
-            ctx.fillRect(
-              496 + x * 32 + u * scale,
-              496 + z * 32 + v * scale,
-              scale,
-              scale,
-            )
-      })
-      ctx.globalAlpha = 1
-      continue
-    }
-    const grove = city[id][2]
-    if (grove?.island) {
-      for (const [x, z] of grove.points) {
-        ctx.beginPath()
-        ctx.arc(512 + x * 32, 512 + z * 32, 15, 0, Math.PI * 2)
-        ctx.fill()
-      }
-      continue
-    }
-    const [x, z] = id.split(',').map(Number)
-    ctx.fillRect(496 + x * 32, 496 + z * 32, 32, 32)
-  }
-  ctx.filter = 'blur(13px)'
-  ctx.globalAlpha = 0.8
-  ctx.drawImage(shore, 0, 0)
-  ctx.filter = 'none'
-  ctx.globalAlpha = 1
+export function updateShore(shore: Uint8Array<ArrayBuffer>) {
+  mask.image.data = shore
   mask.needsUpdate = true
   dirty = true
 }

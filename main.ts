@@ -226,7 +226,7 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. On the original town, Water clears a whole lot. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to reset the view.</p>`,
+    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. Tap a roof to dig under it, or hold and drag to cut a canal through town. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {

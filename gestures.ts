@@ -71,6 +71,8 @@ export function attachGestures(
         last[1] + (dy * i) / count,
         stroke.tool,
         size,
+        false,
+        mode === 'painting',
       )
       if (hit) {
         stroke.stamp(hit.id, hit.point)
@@ -86,7 +88,7 @@ export function attachGestures(
       draw(stroke.draft, lastHit)
       rendered = stroke.draft
     }
-    pick(...last, stroke.tool, size, true)
+    pick(...last, stroke.tool, size, true, true)
   }
   function armHold(touch: boolean) {
     if (!stroke || stroke.tool === 'Bridge') return

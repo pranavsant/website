@@ -79,6 +79,30 @@ try {
   await page.mouse.click(...house)
   assert.deepEqual(await read(), start)
   view = await settle(start)
+  // Cut a round pond through multiple original lots without clearing a square.
+  await page.keyboard.press(']')
+  await page.keyboard.press(']')
+  await page.mouse.move(...view(618, 471))
+  await page.mouse.down()
+  await page.waitForSelector('#hold.ready', {
+    state: 'attached',
+    timeout: 2500,
+  })
+  await page.mouse.up()
+  const pond = await read()
+  assert.ok(
+    Object.values(pond).some((t) =>
+      t[3]?.rows.some((row) => row > 0 && row < 65535),
+    ),
+  )
+  await settle(pond)
+  await page.locator('#light').hover()
+  await screenshot('pond')
+  await click('undo')
+  assert.deepEqual(await read(), start)
+  await settle(start)
+  await page.keyboard.press('[')
+  await page.keyboard.press('[')
   // At the default view the lighthouse has a two-tile crossing.
   await page.mouse.click(...view(686, 535))
   await page.mouse.click(...view(753, 558))
@@ -110,6 +134,15 @@ try {
   assert.ok(Object.values(peninsula).filter((t) => t[0] === 'Land').length > 8)
   view = await settle(peninsula)
   await page.keyboard.press('4')
+  await page.mouse.click(...view(181, 420))
+  const pool = await read()
+  assert.notDeepEqual(pool, peninsula)
+  await page.locator('#light').hover()
+  await settle(pool)
+  await screenshot('pool')
+  await click('undo')
+  assert.deepEqual(await read(), peninsula)
+  await settle(peninsula)
   await page.mouse.move(...view(25, 360))
   await hold()
   await page.mouse.move(...view(130, 365))

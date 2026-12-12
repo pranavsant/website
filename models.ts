@@ -627,16 +627,6 @@ export function lot(city: City, x: number, z: number) {
     const slim = seed() > 0.62
     const h = slim ? 0.73 + seed() * 0.56 : 0.47 + seed() * 0.42
     m.local(u - x, 0, v - z, seed() * Math.PI * 2, () => {
-      if (grove?.island) {
-        // Overlapping banks follow the tree positions, including across cell seams.
-        const width = 0.79 + seed() * 0.095
-        const y = 0.001 + seed() * 0.006
-        m.add(trunk, '#d1ac83', 0, -0.162, 0, width + 0.19, 0.266, width + 0.19)
-        m.add(round, '#ecd5a1', 0, -0.069, 0, width + 0.05, 0.073, width + 0.05)
-        m.add(round, '#a2b953', 0, y - 0.033, 0, width, 0.066, width)
-        for (const offset of [-0.24, 0.23])
-          m.add(ball, '#bfaa8d', offset, -0.162, 0.393, 0.19, 0.182, 0.157)
-      }
       m.tree(0, 0, h, slim, seed)
       m.add(
         ball,
@@ -653,23 +643,25 @@ export function lot(city: City, x: number, z: number) {
   if (grove?.island || city[key(x, z)][3]) return m
   const park = kind === 'Trees',
     beacon = kind === 'Beacon'
-  m.box('#bc9979', 0, -0.165, 0, 1, 0.29, 1)
-  m.box(park ? '#a5bc5e' : '#ecd4ad', 0, -0.03, 0, 1, 0.06, 1)
+  if (!park) {
+    m.box('#bc9979', 0, -0.165, 0, 1, 0.29, 1)
+    m.box('#ecd4ad', 0, -0.03, 0, 1, 0.06, 1)
+  }
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2
-    const neighbor =
-      city[key(x + Math.round(Math.sin(a)), z + Math.round(Math.cos(a)))]
-    if (
-      neighbor &&
-      !neighbor[3] &&
-      neighbor[0] !== 'Bridge' &&
-      !neighbor[2]?.island
-    )
-      continue
+    const dx = Math.round(Math.sin(a)),
+      dz = Math.round(Math.cos(a))
+    const neighbor = city[key(x + dx, z + dz)]
+    // Retain stonework only along the portions that still face water.
+    const exposed = (u: number) =>
+      !groundAt(city, x + dx * 0.57 + dz * u, z + dz * 0.57 - dx * u)
+    const segments = [-2, -1, 0, 1, 2].filter((j) => exposed(j * 0.2))
+    if (!segments.length) continue
     const landing =
       neighbor?.[0] === 'Bridge' && neighbor[1] === (i % 2 ? 1 : 2)
     m.local(0, 0, 0, a, () => {
-      for (let j = -2; j <= 2; j++)
+      for (const j of segments) {
+        m.box(cream, j * 0.2, -0.015, 0.487, 0.2, 0.055, 0.077)
         m.box(
           j % 2 ? '#deb994' : '#cba989',
           j * 0.2,
@@ -679,7 +671,8 @@ export function lot(city: City, x: number, z: number) {
           0.213,
           0.06,
         )
-      m.box(cream, 0, -0.015, 0.487, 1, 0.055, 0.077)
+      }
+      if (segments.length !== 5) return
       if ((park || beacon) && !landing)
         for (let j = 0; j < 6; j++) {
           const size = 0.14 + r() * 0.28
@@ -729,7 +722,16 @@ export function lot(city: City, x: number, z: number) {
       heightAt(1),
       !city[key(x, z + 1)] || city[key(x, z + 1)][0] === 'Square',
     )
-    if (!city[key(x, z + 1)] && (r() < 0.5 || z === 3)) {
+    const dock = city[key(x, z + 1)]
+    if (
+      (!dock ||
+        (dock[3] &&
+          dock[0] !== 'Bridge' &&
+          ![0.6, 0.8, 1, 1.25].some((d) =>
+            [-0.2, 0, 0.2].some((u) => groundAt(city, x + u, z + d)),
+          ))) &&
+      (r() < 0.5 || z === 3)
+    ) {
       for (let i = 0; i < 8; i++)
         m.box(
           i % 2 ? '#bd8250' : '#cf905c',
