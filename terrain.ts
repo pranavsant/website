@@ -1,3 +1,4 @@
+import { DetailBatch, type Detail } from './details'
 import * as T from 'three'
 import { waterfront, previewWaterfront } from './waterfront'
 import { random } from './models'
@@ -20,7 +21,15 @@ terrain.visible = false
 const pebble = new T.DodecahedronGeometry(0.5)
 const matte = new T.MeshStandardMaterial()
 const block = new T.BoxGeometry()
-const details: T.InstancedMesh[] = []
+const stones = new DetailBatch(pebble, matte)
+const structures = new DetailBatch(block, matte)
+export const decoration = new T.Group()
+decoration.add(stones, structures)
+export function animateDetails(now: number, reduced: boolean) {
+  const a = stones.tick(now, reduced)
+  const b = structures.tick(now, reduced)
+  return a || b
+}
 export const docks: { x: number; z: number }[] = []
 let settled:
   | { field: Float32Array; coast: ReturnType<typeof waterfront> }
@@ -31,6 +40,7 @@ function dressBanks(
   field: Float32Array,
   indices: number[],
   preview: boolean,
+  animate: boolean,
 ) {
   // Keep the last completed layout for the whole stroke. A moving bank
   // may cover existing details, but it cannot spawn new ones mid-drag.
@@ -41,13 +51,13 @@ function dressBanks(
     ? previewWaterfront(settled.coast, settled.field, field, stride)
     : settled.coast
 
-  for (const mesh of details) {
-    terrain.remove(mesh)
-    mesh.dispose()
+  docks.length = 0
+  const layout: Detail[] = []
+  let current: Detail
+  function group(kind: string, x: number, y: number, z: number) {
+    current = { kind, x, y, z, parts: [] }
+    layout.push(current)
   }
-  details.length = docks.length = 0
-  const shapes: T.Matrix4[] = [],
-    colors: T.Color[] = []
   const pose = new T.Object3D()
   for (const i of indices) {
     const f = field[i]
@@ -63,6 +73,7 @@ function dressBanks(
     const tile = city[key(Math.round(x), Math.round(z))]
     if (!tile?.[3] || tile[3].site || tile[3].link) continue
     const size = 0.12 + rand() * (stone ? 0.19 : 0.13)
+    group(stone ? 'stone' : 'plant', x, stone ? -0.2 : 0, z)
     const angle = rand() * Math.PI * 2
     const put = (
       offset: number,
@@ -79,8 +90,10 @@ function dressBanks(
       pose.rotation.set(0.12, rand() * Math.PI, 0.21)
       pose.scale.set(scale, scale * h, scale * 0.84)
       pose.updateMatrix()
-      shapes.push(pose.matrix.clone())
-      colors.push(new T.Color(color))
+      current.parts.push({
+        matrix: pose.matrix.clone(),
+        color: new T.Color(color),
+      })
     }
     if (stone) {
       put(0, -0.18, size, 0.86, rand() < 0.5 ? '#a18772' : '#b99e81')
@@ -99,18 +112,7 @@ function dressBanks(
         )
     }
   }
-  function batch(geometry: T.BufferGeometry) {
-    if (!shapes.length) return
-    const mesh = new T.InstancedMesh(geometry, matte, shapes.length)
-    mesh.receiveShadow = mesh.castShadow = true
-    shapes.forEach((shape, i) => {
-      mesh.setMatrixAt(i, shape)
-      mesh.setColorAt(i, colors[i])
-    })
-    terrain.add(mesh)
-    details.push(mesh)
-    shapes.length = colors.length = 0
-  }
+  const now = performance.now()
   for (const boxes of [false, true]) {
     for (const { x, z, angle, k, quay, rocky, dock, sheltered } of coast) {
       const rand = random(Math.round(x * 53), Math.round(z * 53))
@@ -133,8 +135,10 @@ function dressBanks(
         )
         pose.scale.set(w, h, depth)
         pose.updateMatrix()
-        shapes.push(pose.matrix.clone())
-        colors.push(new T.Color(color))
+        current.parts.push({
+          matrix: pose.matrix.clone(),
+          color: new T.Color(color),
+        })
       }
       if (!boxes) {
         if (
@@ -143,6 +147,7 @@ function dressBanks(
           (!quay || rand() < 0.32) &&
           (!sheltered || rand() < 0.45)
         ) {
+          group('rocks', x, -0.2, z)
           const size = (0.2 + rand() * 0.23) * (sheltered ? 0.58 : 1)
           const d = quay ? 0.17 : sheltered ? -0.025 : 0.03 + rand() * 0.1
           add(
@@ -171,6 +176,7 @@ function dressBanks(
         continue
       }
       if (quay) {
+        group('wall', x, -0.2, z)
         add(
           0,
           -0.123,
@@ -192,6 +198,7 @@ function dressBanks(
         )
         add(0, 0.031 + step, 0.036, 0.239, 0.022, 0.071, '#fff1ca')
         if (k % 9 === 2 && !dock) {
+          group('lamp', x, 0.03, z)
           add(0, 0.06, -0.19, 0.068, 0.095, 0.068, '#3c504d')
           add(0, 0.226, -0.19, 0.024, 0.305, 0.024, '#34494a')
           add(0, 0.345, -0.19, 0.097, 0.032, 0.097, '#334548')
@@ -200,11 +207,13 @@ function dressBanks(
           add(0, 0.506, -0.19, 0.067, 0.038, 0.067, '#304c4d')
         }
         if (k % 4 === 0 && !dock) {
+          group('post', x, -0.2, z)
           add(0, -0.075, 0.09, 0.053, 0.36, 0.053, '#845640')
           add(0, 0.106, 0.09, 0.06, 0.025, 0.06, '#ffe5bc')
         }
       }
       if (dock) {
+        group('dock', x, -0.18, z)
         docks.push({ x: x + nx * 0.41, z: z + nz * 0.41 })
         for (let n = 0; n < 11; n++)
           add(
@@ -223,11 +232,17 @@ function dressBanks(
           }
       }
     }
-    batch(boxes ? block : pebble)
+    ;(boxes ? structures : stones).updateLayout(layout, animate, now)
+    layout.length = 0
   }
 }
 
-export function rebuildTerrain(city: City, original: City, preview: boolean) {
+export function rebuildTerrain(
+  city: City,
+  original: City,
+  preview: boolean,
+  animate = false,
+) {
   const sums = new Uint32Array(stride * stride)
   let left = stride,
     right = 0,
@@ -342,6 +357,6 @@ export function rebuildTerrain(city: City, original: City, preview: boolean) {
   geom.setIndex(indices)
   geom.computeVertexNormals()
   geom.computeBoundingSphere()
-  dressBanks(city, original, field, banks, preview)
+  dressBanks(city, original, field, banks, preview, animate)
   return shore
 }

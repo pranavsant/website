@@ -1,5 +1,12 @@
+import { pop } from './details'
 import { bounds, framing, type Extent } from './framing'
-import { docks, terrain, rebuildTerrain } from './terrain'
+import {
+  decoration,
+  animateDetails,
+  docks,
+  terrain,
+  rebuildTerrain,
+} from './terrain'
 import {
   addSea,
   alignReflection,
@@ -57,7 +64,7 @@ const mat = new T.MeshStandardMaterial({
   side: T.DoubleSide,
 })
 addSea(scene)
-scene.add(terrain)
+scene.add(terrain, decoration)
 const lots = new Map<string, T.Mesh>(),
   fleet: T.Mesh[] = []
 const ring = new T.Mesh(
@@ -220,7 +227,15 @@ export function draw(next: City, changed?: string, preview = false) {
         old[k]?.[3]?.link !== city[k]?.[3]?.link,
     )
   )
-    updateShore(rebuildTerrain(banks, city, preview))
+    updateShore(
+      rebuildTerrain(
+        banks,
+        city,
+        preview,
+        !reduced.matches &&
+          (!!changed || finishTerrain || Object.keys(old).length > 0),
+      ),
+    )
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]
@@ -494,7 +509,9 @@ const gulls = [
 let last = 0
 function frame(now: number) {
   requestAnimationFrame(frame)
-  const active = [...lots.values()].some((m) => m.userData.start)
+  const moving = animateDetails(now, reduced.matches)
+  if (moving) renderer.shadowMap.needsUpdate = true
+  const active = moving || [...lots.values()].some((m) => m.userData.start)
   if (!active && now - last < 32) return
   advanceCamera(now)
   const lightChanged = updateLight(
@@ -505,7 +522,7 @@ function frame(now: number) {
   for (const m of lots.values())
     if (m.userData.start) {
       const p = Math.min(1, (now - m.userData.start) / 360)
-      m.scale.y = 1 + 2.6 * (p - 1) ** 3 + 1.6 * (p - 1) ** 2
+      m.scale.y = pop(p)
       if (p === 1) delete m.userData.start
       renderer.shadowMap.needsUpdate = true
     }

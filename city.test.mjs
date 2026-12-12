@@ -313,3 +313,73 @@ test('dragging freezes untouched shoreline details and hides covered piers', () 
   }
   assert.deepEqual(previewWaterfront(coast, before, before, stride), coast)
 })
+
+import * as T from 'three'
+import { DetailBatch, pop } from './details.ts'
+
+test('shoreline parts pop as one, keep their progress during painting and shrink away', () => {
+  const batch = new DetailBatch(
+    new T.BoxGeometry(),
+    new T.MeshStandardMaterial(),
+  )
+  const group = (x) => ({
+    kind: 'dock',
+    x,
+    y: 0,
+    z: 0,
+    parts: [0, 1].map((z) => ({
+      color: new T.Color(),
+      matrix: new T.Matrix4().makeTranslation(x, 0, z),
+    })),
+  })
+  const matrix = (i) => {
+    const m = new T.Matrix4()
+    batch.children[0].getMatrixAt(i, m)
+    return m.elements
+  }
+  const initial = group(2),
+    next = group(4)
+  batch.updateLayout([initial], false, 0)
+  batch.updateLayout([initial, next], true, 100)
+  assert.equal(matrix(0)[0], 1)
+  assert.equal(matrix(2)[0], 0)
+  batch.tick(160, false)
+  assert.ok(Math.abs(matrix(2)[0] - pop(1 / 6)) < 1e-6)
+  assert.equal(matrix(3)[14], matrix(2)[0])
+  assert.equal(matrix(3)[12], 4)
+  batch.updateLayout([initial, next], true, 165)
+  batch.tick(310, false)
+  assert.ok(matrix(2)[0] > 1)
+  batch.tick(460, false)
+  assert.equal(matrix(2)[0], 1)
+  batch.updateLayout([initial], true, 500)
+  batch.tick(595, false)
+  assert.equal(matrix(0)[0], 1)
+  assert.equal(matrix(2)[0], 0.5)
+  batch.updateLayout([initial], true, 600)
+  batch.tick(691, false)
+  assert.equal(batch.children[0].count, 2)
+  assert.equal(batch.tick(700, false), false)
+})
+test('reversing an exit resumes from its current scale and reduced motion settles immediately', () => {
+  const batch = new DetailBatch(
+    new T.BoxGeometry(),
+    new T.MeshStandardMaterial(),
+  )
+  const rock = {
+    kind: 'rocks',
+    x: 1,
+    y: -0.2,
+    z: 2,
+    parts: [{ matrix: new T.Matrix4(), color: new T.Color() }],
+  }
+  batch.updateLayout([rock], false, 0)
+  batch.updateLayout([], true, 10)
+  batch.tick(105, false)
+  batch.updateLayout([rock], true, 105)
+  assert.equal(batch.children[0].instanceMatrix.array[0], 0.5)
+  batch.tick(106, true)
+  assert.equal(batch.children[0].instanceMatrix.array[0], 1)
+  batch.updateLayout([], false, 107)
+  assert.equal(batch.children.length, 0)
+})
