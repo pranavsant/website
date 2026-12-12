@@ -27,8 +27,8 @@ canvas {
   touch-action: none;
   cursor: crosshair;
 }
-canvas:active {
-  cursor: crosshair;
+.hand canvas {
+  cursor: grab;
 }
 header,
 nav,
@@ -160,7 +160,7 @@ b {
 }
 #palette button {
   flex-direction: column;
-  width: 75px;
+  width: clamp(62px, 6.8vw, 75px);
   height: 72px;
   border-radius: 19px;
   font-size: 13px;
@@ -296,7 +296,7 @@ h2 {
     bottom: max(16px, env(safe-area-inset-bottom));
   }
   #palette button {
-    width: 20%;
+    width: calc((100% - 6px) / 7);
     font-size: 12px;
     height: 64px;
   }
@@ -324,7 +324,7 @@ h2 {
     display: none;
   }
   #hint:after {
-    content: 'Drag to paint · Two fingers to rotate and zoom';
+    content: 'Tap to build · Drag to rotate · Hold to paint';
     font-size: 12px;
   }
 }
@@ -392,11 +392,10 @@ h2 {
 }
 @media (max-width: 650px) {
   #palette button {
-    width: calc((100% - 5px) / 6);
     font-size: clamp(10px, 3vw, 12px);
   }
 }
-@media (min-width: 651px) and (max-height: 540px) and (max-width: 770px) {
+@media (min-width: 651px) and (max-height: 540px) and (max-width: 820px) {
   #history,
   #view {
     bottom: 92px;
@@ -487,5 +486,95 @@ canvas {
   }
   #brush {
     padding: 3px;
+  }
+}
+#palette [data-tool='Hand'] svg {
+  fill: #ffdaaa;
+  color: #815d42;
+  padding: 4px;
+  stroke-width: 1.4;
+  transform: rotate(-12deg);
+}
+.hand #hint span:first-child,
+.hand #hint span:nth-child(3),
+.bridge #hint span:nth-child(3) {
+  display: none;
+}
+.hand #hint:after {
+  content: 'Drag to rotate · Pinch to zoom';
+}
+.bridge #hint:after {
+  content: 'Tap to connect shores · Drag to rotate';
+}
+@media (min-width: 651px) {
+  .hand #hint:after,
+  .bridge #hint:after {
+    content: none;
+  }
+}
+@media (max-width: 360px) {
+  #palette button {
+    padding: 0;
+    border-radius: 14px;
+  }
+  #palette svg {
+    width: 29px;
+    height: 29px;
+  }
+}
+#hold {
+  position: fixed;
+  pointer-events: none;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%);
+  display: none;
+  z-index: 2;
+}
+#hold.touch {
+  width: 70px;
+  height: 70px;
+}
+#hold.waiting,
+#hold.ready {
+  display: block;
+}
+#hold svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  stroke: #fffdf5;
+  stroke-width: 3;
+  filter: drop-shadow(0 1px 2px #193b4770);
+}
+#hold circle:last-child {
+  stroke: #e26c43;
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+}
+#hold.waiting circle:last-child {
+  animation: fill-ring var(--delay) linear both;
+}
+#hold.ready {
+  animation: open-brush 220ms ease-out forwards;
+}
+@keyframes fill-ring {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes open-brush {
+  to {
+    transform: translate(-50%, -50%) scale(1.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hold.ready {
+    animation: none;
+    opacity: 0;
   }
 }

@@ -7,6 +7,8 @@ import {
   Moon,
   Sunset,
   Scan,
+  Hand,
+  Timer,
   Camera,
   Volume2,
   VolumeX,
@@ -32,11 +34,12 @@ document.body.insertAdjacentHTML(
 ${button('sound', 'Turn sound on', 'volume-x')}
 ${button('help', 'How to play', 'circle-help')}
 </nav>
+<div id="hold" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="17" pathLength="1"/></svg></div>
 <div id="brush" class="panel" role="group" aria-label="Brush size" hidden>
 <span>Brush size</span>
 ${['Small', 'Medium', 'Large'].map((name, i) => `<button aria-label="${name} brush" title="${name} brush" aria-pressed="${i === 0}"><i style="width:${8 + i * 5}px"></i></button>`).join('')}
 </div>
-<div id="hint"><span><i data-lucide="mouse-pointer-2"></i>Click or drag to paint</span><span><i data-lucide="move-horizontal"></i>Right-drag to rotate</span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
+<div id="hint"><span><i data-lucide="mouse-pointer-2"></i>Click to build</span><span><i data-lucide="move-horizontal"></i>Drag to rotate</span><span><i data-lucide="timer"></i>Hold to paint</span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
 <div class="panel" id="palette" role="group" aria-label="Building tools">${Object.entries(
     icons,
   )
@@ -44,7 +47,9 @@ ${['Small', 'Medium', 'Large'].map((name, i) => `<button aria-label="${name} bru
       ([tool, svg], i) =>
         `<button aria-pressed="${!i}" data-tool="${tool}"><svg aria-hidden="true" viewBox="0 0 48 48">${svg}</svg>${tool}</button>`,
     )
-    .join('')}</div>
+    .join(
+      '',
+    )}<button data-tool="Hand" aria-pressed="false" title="Explore without editing (7)"><i data-lucide="hand"></i>Hand</button></div>
 <div class="panel" id="history">${button('undo', 'Undo', 'undo-2')}${button('redo', 'Redo', 'redo-2')}<b></b>${button('reset', 'Restore starting city', 'rotate-ccw')}</div>
 <div class="panel" id="view">${button('center', 'Return to starting view', 'scan')}${button('light', 'Switch to sunset', 'sun')}<b></b>${button('photo', 'Download city as PNG', 'camera')}</div>
 <div role="status" id="toast"></div>
@@ -61,6 +66,8 @@ const refresh = () =>
       Moon,
       Sunset,
       Scan,
+      Hand,
+      Timer,
       Camera,
       Volume2,
       VolumeX,
@@ -80,7 +87,7 @@ canvas.setAttribute(
 )
 const storage = 'pranav.coast.v1'
 let city = initial(),
-  tool: Kind = 'House',
+  tool: Kind | 'Hand' = 'House',
   phase = 0,
   sound = false,
   audio: AudioContext | undefined
@@ -217,13 +224,17 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Drag to paint. One undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Use <strong>Trees</strong> on open ground or water. <strong>Erase</strong> removes one layer per pass. <strong>Water</strong> clears everything. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Right-drag or hold Space and drag to rotate. Scroll to zoom. On touchscreens, drag with two fingers to rotate and pinch to zoom.</p><p>Press 1–6 for tools, Z to undo, Y to redo and H to reset the view.</p>`,
+    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Use <strong>Trees</strong> on open ground or water. <strong>Erase</strong> removes one layer per pass. <strong>Water</strong> clears everything. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. Scroll or pinch to zoom.</p><p>Press 1–7 for tools, Z to undo, Y to redo and H to reset the view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close()
 }
-const sizes: Partial<Record<Kind, number>> = { Trees: 0, Erase: 0, Water: 0 }
+const sizes: Partial<Record<Kind | 'Hand', number>> = {
+  Trees: 0,
+  Erase: 0,
+  Water: 0,
+}
 const brushButtons = [
   ...document.querySelectorAll<HTMLButtonElement>('#brush button'),
 ]
@@ -241,7 +252,10 @@ const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-tool]')]
 buttons.forEach(
   (b) =>
     (b.onclick = () => {
-      tool = b.dataset.tool as Kind
+      clearGesture()
+      tool = b.dataset.tool as typeof tool
+      document.body.classList.toggle('hand', tool === 'Hand')
+      document.body.classList.toggle('bridge', tool === 'Bridge')
       const size = sizes[tool]
       $('brush').hidden = size === undefined
       if (size !== undefined) selectSize(size)

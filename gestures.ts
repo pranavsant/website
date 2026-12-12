@@ -11,7 +11,8 @@ import {
   magnify,
 } from './scene'
 
-type Settings = { city: City; tool: Kind; size: number }
+type Settings = { city: City; tool: Kind | 'Hand'; size: number }
+type Mode = 'idle' | 'waiting' | 'painting' | 'rotate' | 'multi'
 
 export function attachGestures(
   settings: () => Settings,
@@ -19,30 +20,40 @@ export function attachGestures(
   toast: (text: string) => void,
 ) {
   const canvas = renderer.domElement
+  const indicator = document.getElementById('hold')!
   const pointers = new Map<number, Point>()
+  let mode: Mode = 'idle'
   let space = false,
-    orbit = false,
-    multi = false
+    slop = 5,
+    holdTimer = 0
   let stroke: Stroke | undefined
   let start: Point = [0, 0],
     last: Point = start
-  let dragged = false,
-    size = 0,
+  let size = 0,
     pending = 0
   let rendered: City | undefined
   let lastHit: string | undefined
 
-  function cancel() {
+  function stopHold() {
+    window.clearTimeout(holdTimer)
+    indicator.className = ''
+  }
+  function release() {
+    stopHold()
     if (pending) cancelAnimationFrame(pending)
     pending = 0
-    if (rendered && rendered !== settings().city) draw(settings().city)
     rendered = stroke = undefined
     endPicking()
+  }
+  function cancel() {
+    if (rendered && rendered !== settings().city) draw(settings().city)
+    release()
   }
   function clear() {
     cancel()
     pointers.clear()
-    space = orbit = multi = false
+    mode = 'idle'
+    space = false
     canvas.style.cursor = ''
   }
   function distance() {
@@ -77,34 +88,31 @@ export function attachGestures(
     }
     pick(...last, stroke.tool, size, true)
   }
-  function paint(to: Point) {
-    if (!stroke) return
-    if (stroke.tool === 'Bridge') {
-      pick(...to, stroke.tool, size, true)
-      return
-    }
-    if (!dragged) {
-      if (Math.hypot(to[0] - start[0], to[1] - start[1]) < 4) return
-      dragged = true
+  function armHold(touch: boolean) {
+    if (!stroke || stroke.tool === 'Bridge') return
+    const delay = stroke.tool === 'House' || stroke.tool === 'Tower' ? 250 : 190
+    indicator.style.left = start[0] + 'px'
+    indicator.style.top = start[1] + 'px'
+    indicator.style.setProperty('--delay', delay + 'ms')
+    indicator.className = touch ? 'waiting touch' : 'waiting'
+    holdTimer = window.setTimeout(() => {
+      if (mode !== 'waiting') return
+      mode = 'painting'
+      indicator.classList.replace('waiting', 'ready')
       trace(start)
-    }
-    trace(to)
-    if (!pending) pending = requestAnimationFrame(preview)
+      preview()
+    }, delay)
   }
   function finish(to: Point) {
     if (!stroke) return
-    if (pending) cancelAnimationFrame(pending)
-    pending = 0
-    const { tool } = stroke
-    if (tool === 'Bridge') last = to
-    else if (!dragged && Math.hypot(to[0] - start[0], to[1] - start[1]) >= 4)
-      trace(start)
-    trace(to)
-    const { draft } = stroke
-    stroke = rendered = undefined
-    endPicking()
+    // Jitter inside the tap threshold should always affect just the original point.
+    const tap = mode === 'waiting' || !moved(to)
+    if (mode === 'waiting') trace(start)
+    else if (!tap) trace(to)
+    const { draft, tool } = stroke
+    release()
     if (draft !== settings().city) commit(draft, lastHit)
-    else if (!dragged)
+    else if (tap)
       toast(
         !lastHit
           ? 'Build closer to the island'
@@ -117,6 +125,21 @@ export function attachGestures(
                 : 'Maximum height',
       )
   }
+  function moved(to: Point) {
+    return Math.hypot(to[0] - start[0], to[1] - start[1]) >= slop
+  }
+  function turn(from: Point, to: Point, factor = 1) {
+    document.body.classList.add('exploring')
+    rotate((to[0] - from[0]) * factor, (to[1] - from[1]) * factor)
+  }
+  // Whichever happens first locks the gesture until release. A pause in the
+  // middle of a camera drag cannot arm a paint stroke.
+  function beginRotation(to: Point) {
+    release()
+    mode = 'rotate'
+    canvas.style.cursor = 'grabbing'
+    turn(start, to)
+  }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
     if (e.button !== 0 && e.button !== 2) return
@@ -124,24 +147,25 @@ export function attachGestures(
     pointers.set(e.pointerId, [e.clientX, e.clientY])
     hide()
     if (pointers.size > 1) {
-      // A second finger turns even an in-progress stroke into a camera gesture.
       cancel()
-      multi = true
-      return
-    }
-    orbit = e.button === 2 || space
-    if (orbit) {
-      canvas.style.cursor = 'grabbing'
+      mode = 'multi'
       return
     }
     const config = settings()
+    if (e.button === 2 || space || config.tool === 'Hand') {
+      mode = 'rotate'
+      canvas.style.cursor = 'grabbing'
+      return
+    }
+    mode = 'waiting'
     size = config.size
+    slop = e.pointerType === 'touch' ? 10 : 5
     start = last = [e.clientX, e.clientY]
     lastHit = undefined
-    dragged = false
     rendered = config.city
     stroke = new Stroke(config.city, config.tool, size)
     beginPicking()
+    armHold(e.pointerType === 'touch')
     pick(...start, stroke.tool, size, true)
   }
   canvas.onpointermove = (e) => {
@@ -149,26 +173,39 @@ export function attachGestures(
     if (!from) {
       if (!pointers.size && !space && e.pointerType !== 'touch') {
         const { tool, size } = settings()
-        pick(e.clientX, e.clientY, tool, size, true)
+        if (tool !== 'Hand') pick(e.clientX, e.clientY, tool, size, true)
       }
       return
     }
     const to: Point = [e.clientX, e.clientY]
     const before = pointers.size === 2 ? distance() : 0
     pointers.set(e.pointerId, to)
-    if (multi || orbit) {
-      if (multi && pointers.size !== 2) return
-      document.body.classList.add('exploring')
-      const factor = multi ? 0.5 : 1
-      rotate((to[0] - from[0]) * factor, (to[1] - from[1]) * factor)
-      if (before) magnify(distance() / before)
-    } else paint(to)
+    switch (mode) {
+      case 'waiting':
+        if (moved(to)) beginRotation(to)
+        break
+      case 'rotate':
+        turn(from, to)
+        break
+      case 'multi':
+        if (pointers.size === 2) {
+          turn(from, to, 0.5)
+          if (before) magnify(distance() / before)
+        }
+        break
+      case 'painting':
+        if (last === start && !moved(to)) return
+        trace(to)
+        if (!pending) pending = requestAnimationFrame(preview)
+    }
   }
   canvas.onpointerup = (e) => {
     if (!pointers.delete(e.pointerId)) return
-    if (!multi && !orbit) finish([e.clientX, e.clientY])
+    const to: Point = [e.clientX, e.clientY]
+    if (mode === 'waiting' && moved(to)) beginRotation(to)
+    else if (mode === 'waiting' || mode === 'painting') finish(to)
     if (!pointers.size) {
-      multi = orbit = false
+      mode = 'idle'
       canvas.style.cursor = space ? 'grab' : ''
     }
   }
@@ -209,7 +246,7 @@ export function attachGestures(
   window.addEventListener('keyup', (e) => {
     if (e.code === 'Space') {
       space = false
-      if (!orbit) canvas.style.cursor = ''
+      if (mode !== 'rotate') canvas.style.cursor = ''
     }
   })
   return clear
