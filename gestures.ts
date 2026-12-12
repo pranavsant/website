@@ -122,7 +122,12 @@ export function attachGestures(
               ? 'Choose a built tile'
               : tool === 'Trees'
                 ? 'Plant on open ground or water'
-                : 'Maximum height',
+                : tool === 'Land'
+                  ? 'Paint over open water to extend the shore'
+                  : settings().city[lastHit]?.[3] &&
+                      !settings().city[lastHit][3]?.site
+                    ? 'Paint a little more land for a foundation'
+                    : 'Maximum height',
       )
   }
   function moved(to: Point) {

@@ -94,3 +94,25 @@ test('erasing a planted tree restores its painted land', () => {
   erase.stamp('0,0', [0, 0])
   assert.deepEqual(erase.draft, land.draft)
 })
+
+test('buildings face the coast and keep a stable dry foundation as floors change', () => {
+  const s = new Stroke({}, 'Land', 2)
+  s.stamp('0,0', [0, 0])
+  const built = edit(s.draft, '1,0', 'House', [1.26, 0.15])
+  const site = built['1,0'][3].site
+  assert.ok(Math.sin(site.angle) > 0.9)
+  assert.ok(Math.abs(site.x - 1.26) < 0.01)
+  const taller = edit(built, '1,0', 'House')
+  assert.deepEqual(taller['1,0'][3].site, site)
+  assert.deepEqual(edit(edit(taller, '1,0', 'Erase'), '1,0', 'Erase'), s.draft)
+  const cut = new Stroke(taller, 'Water')
+  cut.stamp('1,0', [0.53, -0.4])
+  assert.deepEqual(cut.draft['1,0'][3].site, site)
+  cut.stamp('1,0', [1.26, 0.15])
+  assert.equal(cut.draft['1,0'][0], 'Land')
+})
+test('a thin sliver of painted shore cannot support a house', () => {
+  const land = new Stroke({}, 'Land')
+  land.stamp('0,0', [0, 0])
+  assert.equal(edit(land.draft, '1,0', 'House'), undefined)
+})

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { key, type City } from './city'
+import { key, groundAt, type City } from './city'
 const cube = new T.BoxGeometry().toNonIndexed(),
   ball = new T.DodecahedronGeometry(0.5)
 const cylinder = (top: number, n = 12) =>
@@ -531,9 +531,80 @@ export class Model {
   }
 }
 export function lot(city: City, x: number, z: number) {
-  const [kind, n, grove] = city[key(x, z)],
+  const [kind, n, grove, ground] = city[key(x, z)],
     m = new Model(),
     r = random(x, z)
+  if (ground?.site) {
+    const { x: u, z: v, angle } = ground.site
+    m.local(u - x, 0.025, v - z, angle, () => {
+      // Stone plinth with a short entry walk on the water-facing side.
+      m.add(round, '#d7b085', 0, -0.088, 0, 0.918, 0.17, 0.918)
+      m.add(round, '#f0d2a0', 0, -0.008, 0, 0.9, 0.025, 0.9)
+      m.box(cream, 0, 0.01, 0.385, 0.198, 0.028, 0.142)
+      const flowers = random(x + 9, z + 3)
+      for (const sign of [-1, 1]) {
+        m.add(
+          ball,
+          greens[sign + 1],
+          sign * 0.284,
+          0.069,
+          0.316,
+          0.194,
+          0.168,
+          0.19,
+        )
+        m.add(
+          ball,
+          sign < 0 ? '#ec7583' : '#fff6aa',
+          sign * 0.276,
+          0.147,
+          0.313,
+          0.112,
+          0.056,
+          0.102,
+        )
+      }
+      if (flowers() > 0.55)
+        m.tree(-0.307, -0.281, 0.54 + flowers() * 0.41, true, flowers)
+      m.frame.scale(new T.Vector3(0.8, 0.86, 0.8))
+      if (kind === 'House') m.house(n, r, 0, 0, true)
+      else m.tower(n, false)
+    })
+    // Each neighboring pair owns one paved connection. Break paths at water.
+    for (const [dx, dz] of [
+      [1, 0],
+      [0, 1],
+    ]) {
+      const other = city[key(x + dx, z + dz)]?.[3]?.site
+      if (!other) continue
+      const du = other.x - u,
+        dv = other.z - v,
+        length = Math.hypot(du, dv)
+      const steps = Math.ceil(length / 0.07)
+      let dry = true
+      for (let i = 1; i < steps; i++) {
+        if (!groundAt(city, u + (du * i) / steps, v + (dv * i) / steps)) {
+          dry = false
+          break
+        }
+      }
+      if (!dry) continue
+      m.local(u - x, 0, v - z, Math.atan2(du, dv), () => {
+        const count = Math.ceil((length - 0.8) / 0.105)
+        for (let j = 0; j < count; j++)
+          m.box(
+            j % 2 ? '#e4c895' : '#efd5a7',
+            0,
+            0.008,
+            0.4 + ((j + 0.5) * (length - 0.8)) / count,
+            0.19,
+            0.012,
+            (length - 0.8) / count - 0.005,
+          )
+      })
+    }
+    return m
+  }
   if (kind === 'Bridge') {
     m.bridge(n, (x + z) % 2 === 0)
     return m
@@ -636,7 +707,7 @@ export function lot(city: City, x: number, z: number) {
   } else if (kind === 'House') {
     const heightAt = (dx: number) => {
       const lot = city[key(x + dx, z)]
-      return lot?.[0] === 'House' ? lot[1] : 0
+      return lot?.[0] === 'House' && !lot[3] ? lot[1] : 0
     }
     m.house(
       n,

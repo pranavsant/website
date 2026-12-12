@@ -11,6 +11,8 @@ import {
 import * as T from 'three'
 import { boat, lot, Model } from './models'
 import {
+  buildingSite,
+  groundAt,
   type City,
   key,
   crossing,
@@ -241,18 +243,36 @@ export function pick(
     false,
   )[0]
   if (!hit) return
-  const id =
+  let id =
     hit.object === water || (tool === 'Bridge' && hit.point.y < 0.09)
       ? key(Math.round(hit.point.x), Math.round(hit.point.z))
       : hit.object.name
+  const onPlane = ray.ray.intersectPlane(plane, ground)
+  if (hit.object === water && onPlane) {
+    const at = key(Math.round(onPlane.x), Math.round(onPlane.z))
+    if (city[at]?.[3] || city[id]?.[3]) id = at
+  }
   const [a, b] = id.split(',').map(Number)
   if (Math.max(Math.abs(a), Math.abs(b)) > 14) return
+  if ((tool === 'House' || tool === 'Tower') && city[id]?.[3]) {
+    const p = hit.object === water && onPlane ? onPlane : hit.point
+    const point: Point = [p.x, p.z]
+    if (show) {
+      const site = city[id][3]?.site ?? buildingSite(city, id, point)
+      if (site) {
+        circle.position.set(site.x, 0.03, site.z)
+        circle.scale.setScalar(0.45)
+        circle.visible = true
+      }
+    }
+    return { id, point }
+  }
   if (tool === 'Water') {
     const p =
       hit.object === water ? ray.ray.intersectPlane(plane, ground)! : hit.point
     if (show) {
       circle.scale.setScalar(brushRadius(tool, size))
-      circle.position.set(p.x, 0.025, p.z)
+      circle.position.set(p.x, p.y + 0.025, p.z)
       circle.visible = true
     }
     return { id, point: [p.x, p.z] as Point }
@@ -420,7 +440,8 @@ function frame(now: number) {
     )
     m.scale.setScalar(s)
     m.rotation.set(0.052 * Math.sin(t * 2 + i), 0.38 + i * 0.21, 0)
-    m.visible = !city[key(Math.round(x), Math.round(z))]
+    const tile = city[key(Math.round(x), Math.round(z))]
+    m.visible = !tile || (!!tile[3] && !tile[3].site && !groundAt(city, x, z))
   })
   gulls.forEach((g, i) => {
     g.rotation.set(

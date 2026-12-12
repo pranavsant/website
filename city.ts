@@ -12,7 +12,8 @@ export type Point = [number, number]
 // Painted trees keep exact world coordinates. Old saves without a third field
 // still use the original three-tree garden.
 export type Grove = { garden: boolean; island?: boolean; points: Point[] }
-export type Ground = { rows: number[] }
+type Site = { x: number; z: number; angle: number }
+export type Ground = { rows: number[]; site?: Site }
 export type City = Record<string, [Kind, number, (Grove | null)?, Ground?]>
 export const key = (x: number, z: number) => x + ',' + z
 export function initial() {
@@ -58,6 +59,64 @@ export function groundAt(city: City, x: number, z: number) {
     v = Math.floor((z - b + 0.5) * resolution)
   return !!(rows[v] & (1 << u))
 }
+const radial = Array.from({ length: 24 }, (_, i) => [
+  Math.sin((i * Math.PI) / 12),
+  Math.cos((i * Math.PI) / 12),
+])
+// Look for a dry footprint in the selected parcel. For an exposed lot,
+// the weighted direction of nearby water is the front of the house.
+export function buildingSite(
+  city: City,
+  id: string,
+  point: Point,
+): Site | undefined {
+  const [a, b] = id.split(',').map(Number)
+  const neighbors: Site[] = []
+  for (let dx = -1; dx <= 1; dx++)
+    for (let dz = -1; dz <= 1; dz++) {
+      if (!dx && !dz) continue
+      const other = city[key(a + dx, b + dz)]
+      if (other?.[3]?.site) neighbors.push(other[3].site)
+      else if (other && !other[3] && other[0] !== 'Trees')
+        neighbors.push({ x: a + dx, z: b + dz, angle: 0 })
+    }
+  let best: Point | undefined,
+    score = Infinity
+  function consider(x: number, z: number) {
+    if (Math.abs(a - x) > 0.47 || Math.abs(b - z) > 0.47) return
+    const distance = Math.hypot(x - point[0], z - point[1])
+    if (distance >= score || !groundAt(city, x, z)) return
+    if (neighbors.some((s) => Math.hypot(s.x - x, s.z - z) < 0.98)) return
+    if (
+      !radial.every(([dx, dz]) => groundAt(city, x + dx * 0.45, z + dz * 0.45))
+    )
+      return
+    best = [x, z]
+    score = distance
+  }
+  consider(...point)
+  for (let i = -4; i <= 4; i++)
+    for (let j = -4; j <= 4; j++) consider(a + i * 0.11, b + j * 0.11)
+  if (!best) return
+  const [x, z] = best
+  let sx = 0,
+    sz = 0
+  for (const [dx, dz] of radial) {
+    for (let r = 0.5; r <= 1.75; r += 0.125) {
+      const px = x + dx * r,
+        pz = z + dz * r
+      const adjacent = city[key(Math.round(px), Math.round(pz))]
+      if (groundAt(city, px, pz) || (adjacent && !adjacent[3])) continue
+      sx += dx * (1.85 - r)
+      sz += dz * (1.85 - r)
+      break
+    }
+  }
+  const angle =
+    Math.hypot(sx, sz) > 1 ? Math.atan2(sx, sz) : (neighbors[0]?.angle ?? 0)
+  return { x, z, angle }
+}
+
 function sculpt(
   city: City,
   x: number,
@@ -102,6 +161,14 @@ function sculpt(
         continue
       }
       const ground = { ...tile?.[3], rows }
+      if (ground.site && tile) {
+        const { x: u, z: v } = ground.site
+        if (add || Math.hypot(x - u, z - v) > radius + 0.44) {
+          next[id] = [tile[0], tile[1], null, ground]
+          continue
+        }
+        delete ground.site
+      }
       const points = tile?.[2]?.points.filter(
         ([u, v]) => add || Math.hypot(u - x, v - z) > radius + 0.09,
       )
@@ -137,14 +204,14 @@ export function crossing(city: City, id: string) {
   return best
 }
 
-export function edit(city: City, id: string, tool: Kind) {
+export function edit(city: City, id: string, tool: Kind, point?: Point) {
   const next = { ...city },
     old = city[id]
   if (tool === 'Erase' && old?.[3] && old[0] !== 'Land') {
     next[id] =
       old[1] > 1
         ? [old[0], old[1] - 1, old[2], old[3]]
-        : ['Land', 1, null, old[3]]
+        : ['Land', 1, null, { rows: old[3].rows }]
   } else if (tool === 'Bridge') {
     const span = crossing(city, id)
     if (!span) return
@@ -164,7 +231,13 @@ export function edit(city: City, id: string, tool: Kind) {
   } else {
     const height = old?.[0] === tool ? old[1] + 1 : 1
     if (height > (tool === 'Trees' ? 1 : tool === 'Tower' ? 4 : 7)) return
-    next[id] = [tool, height]
+    if (old?.[3] && (tool === 'House' || tool === 'Tower')) {
+      const site =
+        old[3].site ??
+        buildingSite(city, id, point ?? (id.split(',').map(Number) as Point))
+      if (!site) return
+      next[id] = [tool, height, null, { ...old[3], site }]
+    } else next[id] = [tool, height]
   }
   return next
 }
@@ -304,7 +377,7 @@ export class Stroke {
         const cell = key(a + dx, b + dz)
         if (this.visited.has(cell)) continue
         this.visited.add(cell)
-        this.draft = edit(this.draft, cell, this.tool) ?? this.draft
+        this.draft = edit(this.draft, cell, this.tool, [x, z]) ?? this.draft
       }
   }
 }
