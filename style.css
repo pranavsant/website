@@ -28,7 +28,7 @@ canvas {
   cursor: crosshair;
 }
 canvas:active {
-  cursor: grabbing;
+  cursor: crosshair;
 }
 header,
 nav,
@@ -324,7 +324,7 @@ h2 {
     display: none;
   }
   #hint:after {
-    content: 'Tap to build · Drag to rotate · Pinch to zoom';
+    content: 'Drag to paint · Two fingers to rotate and zoom';
     font-size: 12px;
   }
 }
@@ -429,5 +429,63 @@ header,
   #hint,
   button {
     transition: none;
+  }
+}
+#brush[hidden],
+body:has(#brush:not([hidden])) #hint {
+  display: none;
+}
+#brush {
+  width: max-content;
+  bottom: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 6px 4px 16px;
+  font-size: 13px;
+  font-weight: 650;
+}
+#brush span {
+  margin-right: 8px;
+}
+#brush button {
+  width: 34px;
+  height: 34px;
+}
+#brush button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--accent);
+}
+#brush i {
+  aspect-ratio: 1;
+  background: currentColor;
+  border-radius: 50%;
+}
+body:has(#brush:not([hidden])) #toast {
+  bottom: 174px;
+}
+canvas {
+  -webkit-touch-callout: none;
+}
+@media (max-width: 650px) {
+  #brush {
+    bottom: calc(145px + max(16px, env(safe-area-inset-bottom)));
+  }
+  body:has(#brush:not([hidden])) #toast {
+    bottom: 225px;
+  }
+}
+@media (max-height: 540px) {
+  #brush {
+    bottom: 86px;
+  }
+  #brush button {
+    height: 30px;
+    width: 30px;
+  }
+  #brush span {
+    display: none;
+  }
+  #brush {
+    padding: 3px;
   }
 }

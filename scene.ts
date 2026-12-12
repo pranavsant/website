@@ -9,7 +9,14 @@ import {
 } from './sea'
 import * as T from 'three'
 import { boat, lot, Model } from './models'
-import { type City, key, crossing } from './city'
+import {
+  type City,
+  key,
+  crossing,
+  type Kind,
+  type Point,
+  brushRadius,
+} from './city'
 
 export const renderer = new T.WebGLRenderer({
   antialias: true,
@@ -60,6 +67,19 @@ cam.layers.enable(1)
 ring.renderOrder = 5
 scene.add(ring)
 ring.visible = false
+const circle = new T.Mesh(
+  new T.RingGeometry(0.92, 1, 64).rotateX(-Math.PI / 2),
+  ring.material,
+)
+circle.layers.set(1)
+circle.renderOrder = 5
+circle.visible = false
+scene.add(circle)
+const footprint = Array.from({ length: 8 }, () => {
+  const part = ring.clone()
+  scene.add(part)
+  return part
+})
 for (let i = 0; i < 4; i++) {
   const ship = boat().mesh(mat)
   scene.add(ship)
@@ -117,6 +137,10 @@ export function home() {
 let city: City = {}
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 export function draw(next: City, changed?: string) {
+  if (city === next) {
+    hide()
+    return
+  }
   // Rebuild only edited lots and neighbors whose exposed edges changed.
   const old = city
   city = next
@@ -128,7 +152,11 @@ export function draw(next: City, changed?: string) {
     m.geometry.dispose()
     lots.delete(id)
   }
-  updateShore(city)
+  const land = (tile: City[string]) => Boolean(tile && tile[0] !== 'Bridge')
+  if (
+    Object.keys({ ...old, ...city }).some((k) => land(old[k]) !== land(city[k]))
+  )
+    updateShore(city)
   for (const id of Object.keys(city)) {
     const [x, z] = id.split(',').map(Number)
     if (lots.has(id)) continue
@@ -137,7 +165,9 @@ export function draw(next: City, changed?: string) {
     m.updateMatrixWorld()
     m.name = id
     if (
-      (changed === id || (changed && city[id][0] === 'Bridge' && !old[id])) &&
+      changed &&
+      (changed === id || !old[id]) &&
+      !(old[id]?.[0] === 'Trees' && city[id][0] === 'Trees') &&
       !reduced.matches
     )
       m.userData.start = performance.now()
@@ -145,46 +175,96 @@ export function draw(next: City, changed?: string) {
     lots.set(id, m)
   }
   renderer.shadowMap.needsUpdate = true
-  ring.visible = false
+  hide()
 }
 const ray = new T.Raycaster()
-export function pick(x: number, y: number, show = false, bridge = false) {
+const plane = new T.Plane(new T.Vector3(0, 1, 0), 0)
+const ground = new T.Vector3()
+export function sampleStep() {
+  // Sample at least six times per projected tile, including shallow views.
+  return Math.max(1, (innerHeight * Math.sin(pitch)) / (span * 6))
+}
+// Fix the hit surfaces at stroke start. Newly placed roofs must not block
+// later samples, and an erased building must not expose a second target.
+let surfaces: T.Mesh[] | undefined
+export function beginPicking() {
+  surfaces = [...lots.values(), water]
+}
+export function endPicking() {
+  surfaces = undefined
+  hide()
+}
+export function hide() {
+  ring.visible = circle.visible = false
+  for (const item of footprint) item.visible = false
+}
+export function pick(
+  x: number,
+  y: number,
+  tool: Kind,
+  size: number,
+  show = false,
+) {
+  if (show) hide()
   ray.setFromCamera(
     new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
     cam,
   )
-  const hit = ray.intersectObjects([...lots.values(), water])[0]
-  ring.visible = false
+  if (tool === 'Trees') {
+    if (!ray.ray.intersectPlane(plane, ground)) return
+    const { x: a, z: b } = ground
+    if (Math.max(Math.abs(a), Math.abs(b)) >= 14.5) return
+    const id = key(Math.round(a), Math.round(b))
+    if (show) {
+      circle.scale.setScalar(brushRadius(tool, size))
+      circle.position.set(a, 0.025, b)
+      circle.visible = true
+    }
+    return { id, point: [a, b] as Point }
+  }
+  const hit = ray.intersectObjects(
+    surfaces ?? [...lots.values(), water],
+    false,
+  )[0]
   if (!hit) return
   const id =
-    hit.object === water || (bridge && hit.point.y < 0.09)
+    hit.object === water || (tool === 'Bridge' && hit.point.y < 0.09)
       ? key(Math.round(hit.point.x), Math.round(hit.point.z))
       : hit.object.name
   const [a, b] = id.split(',').map(Number)
   if (Math.max(Math.abs(a), Math.abs(b)) > 14) return
+  const result = { id, point: [a, b] as Point }
+  if (!show) return result
   ring.position.set(a, lots.has(id) ? 0.015 : -0.16, b)
   ring.scale.set(1, 1, 1)
-  if (bridge && show) {
-    const span = crossing(city, id)
-    if (!span) return id
-    const [x, z] = span.cells[0].split(',').map(Number)
-    const width = span.cells.length
+  if (tool === 'Bridge') {
+    const crossingHere = crossing(city, id)
+    if (!crossingHere) return result
+    const [u, v] = crossingHere.cells[0].split(',').map(Number)
+    const width = crossingHere.cells.length
     ring.scale.set(
-      span.axis === 1 ? width : 0.5,
+      crossingHere.axis === 1 ? width : 0.5,
       1,
-      span.axis === 2 ? width : 0.5,
+      crossingHere.axis === 2 ? width : 0.5,
     )
     ring.position.set(
-      x + (span.axis === 1 ? (width - 1) / 2 : 0),
+      u + (crossingHere.axis === 1 ? (width - 1) / 2 : 0),
       0.04,
-      z + (span.axis === 2 ? (width - 1) / 2 : 0),
+      v + (crossingHere.axis === 2 ? (width - 1) / 2 : 0),
     )
+  } else if (size) {
+    const radius = brushRadius(tool, size)
+    let i = 0
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        if (!(dx || dz) || Math.hypot(dx, dz) > radius) continue
+        const part = footprint[i++]
+        part.position.set(a + dx, 0.015, b + dz)
+        part.visible = true
+      }
   }
-  ring.visible = show
-  return id
-}
-export function hide() {
-  ring.visible = false
+  ring.visible = true
+  return result
 }
 export type Light = 'day' | 'sunset' | 'night'
 let mode: Light = 'day'

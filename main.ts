@@ -17,17 +17,9 @@ import {
   MoveHorizontal,
   ZoomIn,
 } from 'lucide'
-import {
-  draw,
-  renderer,
-  pick,
-  hide,
-  rotate,
-  magnify,
-  home,
-  lighting,
-} from './scene'
-import { initial, edit, type City, type Kind } from './city'
+import { draw, renderer, hide, home, lighting } from './scene'
+import { attachGestures } from './gestures'
+import { initial, type City, type Kind } from './city'
 import { icons } from './tools'
 
 const button = (id: string, title: string, icon: string) =>
@@ -40,7 +32,11 @@ document.body.insertAdjacentHTML(
 ${button('sound', 'Turn sound on', 'volume-x')}
 ${button('help', 'How to play', 'circle-help')}
 </nav>
-<div id="hint"><span><i data-lucide="mouse-pointer-2"></i>Click to build</span><span><i data-lucide="move-horizontal"></i>Drag to rotate</span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
+<div id="brush" class="panel" role="group" aria-label="Brush size" hidden>
+<span>Brush size</span>
+${['Small', 'Medium', 'Large'].map((name, i) => `<button aria-label="${name} brush" title="${name} brush" aria-pressed="${i === 0}"><i style="width:${8 + i * 5}px"></i></button>`).join('')}
+</div>
+<div id="hint"><span><i data-lucide="mouse-pointer-2"></i>Click or drag to paint</span><span><i data-lucide="move-horizontal"></i>Right-drag to rotate</span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
 <div class="panel" id="palette" role="group" aria-label="Building tools">${Object.entries(
     icons,
   )
@@ -138,18 +134,21 @@ function chime(n = 0) {
   o.stop(t + 0.4)
 }
 undo.onclick = () => {
+  clearGesture()
   if (past.length) {
     future.push(city)
     apply(past.pop()!)
   }
 }
 redo.onclick = () => {
+  clearGesture()
   if (future.length) {
     past.push(city)
     apply(future.pop()!)
   }
 }
 $('reset').onclick = () => {
+  clearGesture()
   commit(initial())
   recenter()
   toast('Starting city restored · Undo to go back')
@@ -162,6 +161,7 @@ function toggle(id: string, label: string, icon: string) {
   refresh()
 }
 function recenter() {
+  clearGesture()
   document.body.classList.remove('exploring')
   hide()
   home()
@@ -217,17 +217,35 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Choose a tool, then tap the sea to grow your island. Tap a house or clocktower again to add a floor.</p><p><strong>Trees</strong> plants a garden. <strong>Erase</strong> removes one level at a time, leaving a paved square. <strong>Water</strong> clears a whole tile.</p><p>Choose <strong>Bridge</strong> and tap water between two shores, up to five tiles apart.</p><p>Drag to turn or tilt the view. Pinch or scroll to zoom. Tap the sun to cycle through sunset, night and day.</p><p>Use 1–6 to pick a tool, Z to undo, Y to redo, and H to return to the starting view.</p>`,
+    `<p>Drag to paint. One undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Use <strong>Trees</strong> on open ground or water. <strong>Erase</strong> removes one layer per pass. <strong>Water</strong> clears everything. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Right-drag or hold Space and drag to rotate. Scroll to zoom. On touchscreens, drag with two fingers to rotate and pinch to zoom.</p><p>Press 1–6 for tools, Z to undo, Y to redo and H to reset the view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close()
 }
+const sizes: Partial<Record<Kind, number>> = { Trees: 0, Erase: 0, Water: 0 }
+const brushButtons = [
+  ...document.querySelectorAll<HTMLButtonElement>('#brush button'),
+]
+function selectSize(index: number) {
+  if (sizes[tool] === undefined) return
+  const size = Math.max(0, Math.min(index, 2))
+  sizes[tool] = size
+  brushButtons.forEach((b, i) =>
+    b.setAttribute('aria-pressed', String(i === size)),
+  )
+  hide()
+}
+brushButtons.forEach((b, i) => (b.onclick = () => selectSize(i)))
 const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-tool]')]
 buttons.forEach(
   (b) =>
     (b.onclick = () => {
       tool = b.dataset.tool as Kind
+      const size = sizes[tool]
+      $('brush').hidden = size === undefined
+      if (size !== undefined) selectSize(size)
+      hide()
       buttons.forEach((el) => el.setAttribute('aria-pressed', String(el === b)))
     }),
 )
@@ -239,70 +257,17 @@ window.addEventListener('keydown', (e) => {
     ;(k === 'y' || e.shiftKey ? redo : undo).click()
   } else if (!e.metaKey && !e.ctrlKey) {
     if (k === 'h') recenter()
+    if (k === '[' || k === ']')
+      selectSize((sizes[tool] ?? 0) + (k === ']' ? 1 : -1))
     buttons[+k - 1]?.click()
   }
 })
-const pointers = new Map<number, [number, number]>()
-let start = [0, 0],
-  drag = false
-function distance() {
-  const [a, b] = [...pointers.values()]
-  return Math.hypot(a[0] - b[0], a[1] - b[1])
-}
-canvas.onpointerdown = (e) => {
-  if (e.button !== 0) return
-  canvas.setPointerCapture(e.pointerId)
-  pointers.set(e.pointerId, [e.clientX, e.clientY])
-  start = [e.clientX, e.clientY]
-  drag = pointers.size > 1
-  hide()
-}
-canvas.onpointermove = (e) => {
-  const x = e.clientX,
-    y = e.clientY,
-    p = pointers.get(e.pointerId)
-  if (!p) {
-    if (!pointers.size && e.pointerType === 'mouse')
-      pick(x, y, true, tool === 'Bridge')
-    return
-  }
-  const before = pointers.size === 2 ? distance() : 0
-  if (Math.hypot(x - start[0], y - start[1]) > 5) drag = true
-  pointers.set(e.pointerId, [x, y])
-  if (drag) document.body.classList.add('exploring')
-  if (before) magnify(distance() / before)
-  else if (drag) rotate(x - p[0], y - p[1])
-}
-canvas.onpointerup = (e) => {
-  if (!pointers.delete(e.pointerId) || drag) return
-  const id = pick(e.clientX, e.clientY, false, tool === 'Bridge')
-  if (!id) {
-    toast('Build closer to the island')
-    return
-  }
-  const next = edit(city, id, tool)
-  if (next) {
+
+const clearGesture = attachGestures(
+  () => ({ city, tool, size: sizes[tool] ?? 0 }),
+  (next, id) => {
     commit(next, id)
-    chime(next[id]?.[1])
-  } else
-    toast(
-      tool === 'Bridge'
-        ? 'Tap a gap of 1–5 water tiles between shores'
-        : tool === 'Water' || tool === 'Erase'
-          ? 'Choose a built tile'
-          : tool === 'Trees'
-            ? 'Already planted'
-            : 'Maximum height',
-    )
-}
-canvas.onpointercancel = (e) => {
-  pointers.delete(e.pointerId)
-  drag = true
-}
-canvas.onpointerleave = hide
-canvas.onwheel = (e) => {
-  e.preventDefault()
-  hide()
-  document.body.classList.add('exploring')
-  magnify(Math.exp(-e.deltaY * 0.001))
-}
+    chime(id ? next[id]?.[1] : 0)
+  },
+  toast,
+)
