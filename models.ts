@@ -9,6 +9,16 @@ const round = cylinder(0.5),
   point = cylinder(0, 4).rotateY(Math.PI / 4),
   spire = cylinder(0, 8),
   trunk = cylinder(0.37)
+const triangle = new T.Shape()
+triangle.moveTo(-0.5, 0)
+triangle.lineTo(0, 1)
+triangle.lineTo(0.5, 0)
+const gable = new T.ExtrudeGeometry(triangle, {
+  depth: 1,
+  bevelEnabled: false,
+}).translate(0, 0, -0.5)
+const parasol = new T.CylinderGeometry(0, 0.5, 1, 12, 1, true).toNonIndexed()
+parasol.computeVertexNormals()
 point.computeVertexNormals()
 spire.computeVertexNormals()
 const dark = '#374e4f',
@@ -105,7 +115,13 @@ export class Model {
         w * 0.74,
       )
   }
-  house(floors: number, r: () => number) {
+  house(
+    floors: number,
+    r: () => number,
+    west: number,
+    east: number,
+    cafe: boolean,
+  ) {
     const wall = [
       '#ffe4b1',
       '#ffbc79',
@@ -121,14 +137,28 @@ export class Model {
     const h = 0.46 * floors + 0.05,
       w = 0.69 + r() * 0.14,
       d = 0.67 + r() * 0.12
-    this.box(wall, 0, h / 2, 0, w, h, d)
-    this.box('#d5b893', 0, 0.047, 0, w + 0.035, 0.094, d + 0.035)
-    this.box(cream, 0, h - 0.03, 0, w + 0.045, 0.06, d + 0.045)
+    const style = r()
+    // Row houses meet at the property line. Keep the street facades centered
+    // and omit windows on the floors behind a shared wall.
+    const left = west ? 0.5 : w / 2,
+      right = east ? 0.5 : w / 2
+    const width = left + right,
+      offset = (right - left) / 2
+    this.local(offset, 0, 0, 0, () => {
+      this.box(wall, 0, h / 2, 0, width, h, d)
+      this.box('#d5b893', 0, 0.047, 0, width, 0.094, d + 0.035)
+      this.box(cream, 0, h - 0.03, 0, width + 0.014, 0.06, d + 0.045)
+    })
     for (let side = 0; side < 4; side++)
       this.local(0, 0, 0, (side * Math.PI) / 2, () => {
-        const front = (side % 2 ? w : d) / 2
-        this.local(0, 0, front, 0, () => {
+        const boundary = side === 1 ? east : side === 3 ? west : 0
+        const wallPlane = boundary ? 0.5 : (side % 2 ? w : d) / 2
+        this.local(0, 0, wallPlane, 0, () => {
           for (let i = 0; i < floors; i++) {
+            if (i < boundary) {
+              if (i) r() // Preserve balcony choices on the other sides.
+              continue
+            }
             const y = i * 0.46 + 0.25
             for (const x of [-0.21, 0, 0.21]) {
               if (!i && !x) {
@@ -170,28 +200,189 @@ export class Model {
               )
             }
           }
-          if (r() > 0.64)
+          if ((r() > 0.64 || (cafe && side === 0)) && !boundary)
             for (let i = -3; i <= 3; i++) {
-              const c = i % 2 ? cream : roof
+              const c = i % 2 ? cream : style < 0.25 ? teal : roof
               this.box(c, i * 0.09, 0.368, 0.078, 0.09, 0.025, 0.18, 0.37)
               this.box(c, i * 0.09, 0.315, 0.157, 0.09, 0.055, 0.019)
             }
         })
       })
-    const pitch = 0.31
-    this.add(
-      point,
-      roof,
-      0,
-      h + pitch / 2,
-      0,
-      (w + 0.1) * Math.SQRT2,
-      pitch,
-      (d + 0.1) * Math.SQRT2,
-    )
-    this.box(roof, 0, h, 0, w + 0.095, 0.047, d + 0.095)
-    this.box(wall, -0.2, h + 0.18, -0.09, 0.105, 0.29, 0.12)
-    this.box(roof, -0.2, h + 0.33, -0.09, 0.145, 0.047, 0.155)
+    this.local(offset, 0, 0, 0, () => {
+      const span = width + (west || east ? 0.014 : 0.09)
+      if (style > 0.7 && floors > 1) {
+        this.local(0, 0, 0, style > 0.8 ? Math.PI : 0, () =>
+          this.terrace(h, width, d),
+        )
+        return
+      }
+      if ((style > 0.1 && style < 0.27) || (style > 0.48 && style < 0.67)) {
+        const pitch = 0.28
+        this.add(gable, wall, 0, h, 0, width, pitch, d)
+        for (const s of [-1, 1]) {
+          const slope = Math.atan2(pitch * 2, width)
+          this.box(
+            roof,
+            s * span * 0.25,
+            h + pitch * 0.52,
+            0,
+            (span * 0.5) / Math.cos(slope) + 0.018,
+            0.048,
+            d + 0.09,
+            0,
+            0,
+            -s * slope,
+          )
+          this.add(
+            round,
+            cream,
+            0,
+            h + 0.088,
+            s * (d / 2 + 0.007),
+            0.148,
+            0.02,
+            0.148,
+            Math.PI / 2,
+          )
+          this.add(
+            round,
+            dark,
+            0,
+            h + 0.088,
+            s * (d / 2 + 0.02),
+            0.101,
+            0.017,
+            0.101,
+            Math.PI / 2,
+          )
+        }
+        this.add(
+          round,
+          roof,
+          0,
+          h + pitch,
+          0,
+          0.07,
+          d + 0.13,
+          0.07,
+          Math.PI / 2,
+        )
+        return
+      }
+      const pitch = 0.25 + style * 0.075
+      this.add(
+        point,
+        roof,
+        0,
+        h + pitch / 2,
+        0,
+        span * Math.SQRT2,
+        pitch,
+        (d + 0.1) * Math.SQRT2,
+      )
+      this.box(roof, 0, h, 0, span, 0.047, d + 0.095)
+      this.box(wall, -0.2, h + 0.18, -0.09, 0.105, 0.29, 0.12)
+      this.box(roof, -0.2, h + 0.33, -0.09, 0.145, 0.047, 0.155)
+    })
+  }
+  terrace(h: number, w: number, d: number) {
+    this.local(0, h, 0, 0, () => {
+      this.box('#e7bf99', 0, 0.018, 0, w, 0.04, d)
+      for (const sign of [-1, 1]) {
+        this.box(cream, sign * (w / 2 - 0.023), 0.079, 0, 0.045, 0.11, d)
+        this.box(cream, 0, 0.079, sign * (d / 2 - 0.023), w, 0.11, 0.045)
+      }
+      // Slatted pergola with flowering vines and a potted tree.
+      for (const x of [-0.27, 0.13])
+        for (const z of [-0.24, 0.065])
+          this.box(wood, x, 0.22, z, 0.029, 0.38, 0.029)
+      for (let i = 0; i < 7; i++)
+        this.box('#bc7950', i * 0.079 - 0.31, 0.42, -0.09, 0.056, 0.035, 0.43)
+      for (const z of [-0.235, 0.07])
+        this.box(wood, -0.07, 0.396, z, 0.52, 0.036, 0.033)
+      for (let i = 0; i < 6; i++) {
+        this.add(
+          ball,
+          greens[i % 3],
+          -0.285,
+          0.15 + i * 0.062,
+          0.056,
+          0.161,
+          0.18,
+          0.14,
+        )
+        this.add(
+          ball,
+          '#ea5583',
+          -0.27,
+          0.18 + i * 0.055,
+          0.124,
+          0.1,
+          0.075,
+          0.08,
+        )
+      }
+      this.add(
+        trunk,
+        '#d86036',
+        0.205,
+        0.113,
+        0.146,
+        0.17,
+        0.154,
+        0.17,
+        Math.PI,
+      )
+      this.add(round, wood, 0.205, 0.226, 0.146, 0.032, 0.14, 0.032)
+      this.add(ball, '#799d39', 0.205, 0.346, 0.146, 0.258, 0.235, 0.258)
+    })
+  }
+  plaza(fountain: boolean) {
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        this.box('#f3ddbb', i * 0.33, 0.005, j * 0.33, 0.314, 0.01, 0.314)
+    if (fountain) {
+      this.add(round, '#c7a78a', 0, 0.065, 0, 0.71, 0.118, 0.71)
+      this.add(round, cream, 0, 0.128, 0, 0.758, 0.06, 0.758)
+      this.add(round, '#50bbbd', 0, 0.161, 0, 0.635, 0.018, 0.635)
+      this.add(trunk, cream, 0, 0.225, 0, 0.128, 0.21, 0.128)
+      this.add(trunk, cream, 0, 0.341, 0, 0.298, 0.09, 0.298, Math.PI)
+      this.add(round, '#45b9bd', 0, 0.39, 0, 0.244, 0.01, 0.244)
+      this.add(ball, '#c4fbef', 0, 0.452, 0, 0.083, 0.135, 0.083)
+    } else {
+      this.add(round, cream, 0, 0.18, 0, 0.29, 0.035, 0.29)
+      this.add(round, wood, 0, 0.246, 0, 0.031, 0.48, 0.031)
+      for (const s of [-1, 1]) {
+        this.box(teal, s * 0.214, 0.106, 0, 0.124, 0.036, 0.136)
+        this.box(teal, s * 0.265, 0.148, 0, 0.026, 0.194, 0.142)
+      }
+      this.add(parasol, '#e85937', 0, 0.497, 0, 0.66, 0.157, 0.66)
+      for (let i = 0; i < 12; i += 2) {
+        const a = (i * Math.PI) / 6,
+          b = a + Math.PI / 6
+        const stripe = new T.BufferGeometry()
+        stripe.setAttribute(
+          'position',
+          new T.Float32BufferAttribute(
+            [
+              0,
+              0.577,
+              0,
+              Math.cos(a) * 0.33,
+              0.42,
+              Math.sin(a) * 0.33,
+              Math.cos(b) * 0.33,
+              0.42,
+              Math.sin(b) * 0.33,
+            ],
+            3,
+          ),
+        )
+        stripe.computeVertexNormals()
+        this.add(stripe, cream, 0, 0.004, 0, 1, 1, 1)
+      }
+      this.add(ball, wood, 0, 0.58, 0, 0.041, 0.044, 0.041)
+    }
   }
   tower(n: number, beacon: boolean) {
     const h = (beacon ? 1.09 : 2.02) + (n - 1) * 0.4
@@ -367,7 +558,17 @@ export function lot(city: City, x: number, z: number) {
         0.23,
       )
   } else if (kind === 'House') {
-    m.house(n, r)
+    const heightAt = (dx: number) => {
+      const lot = city[key(x + dx, z)]
+      return lot?.[0] === 'House' ? lot[1] : 0
+    }
+    m.house(
+      n,
+      r,
+      heightAt(-1),
+      heightAt(1),
+      !city[key(x, z + 1)] || city[key(x, z + 1)][0] === 'Square',
+    )
     if (!city[key(x, z + 1)] && (r() < 0.5 || z === 3)) {
       for (let i = 0; i < 8; i++)
         m.box(
@@ -386,11 +587,16 @@ export function lot(city: City, x: number, z: number) {
         }
     }
   } else if (kind === 'Square') {
-    for (let i = -1; i < 2; i++)
-      for (let j = -1; j < 2; j++)
-        m.box('#f3ddbb', i * 0.33, 0.005, j * 0.33, 0.314, 0.01, 0.314)
-    m.tree(-0.32, -0.32, 0.78, true, r)
-    m.box(wood, 0.23, 0.1, -0.24, 0.41, 0.09, 0.12)
+    const surrounding = [
+      city[key(x + 1, z)],
+      city[key(x - 1, z)],
+      city[key(x, z + 1)],
+      city[key(x, z - 1)],
+    ]
+    m.plaza(
+      surrounding.every(Boolean) &&
+        surrounding.filter((t) => t[0] === 'Trees').length >= 2,
+    )
   } else m.tower(n, beacon)
   return m
 }

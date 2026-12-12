@@ -120,8 +120,7 @@ export function draw(next: City, changed?: string) {
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]
-    if (old[id] === next[id] && edges.every((k) => !!old[k] === !!next[k]))
-      continue
+    if (old[id] === next[id] && edges.every((k) => old[k] === next[k])) continue
     scene.remove(m)
     m.geometry.dispose()
     lots.delete(id)
