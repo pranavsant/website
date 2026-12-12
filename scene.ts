@@ -147,12 +147,23 @@ export function draw(next: City, changed?: string) {
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]
-    if (old[id] === next[id] && edges.every((k) => old[k] === next[k])) continue
+    if (
+      old[id] === next[id] &&
+      edges.every(
+        (k) =>
+          old[k] === next[k] ||
+          (old[k]?.[0] === 'Trees' &&
+            next[k]?.[0] === 'Trees' &&
+            old[k][2]?.island === next[k][2]?.island),
+      )
+    )
+      continue
     scene.remove(m)
     m.geometry.dispose()
     lots.delete(id)
   }
-  const land = (tile: City[string]) => Boolean(tile && tile[0] !== 'Bridge')
+  const land = (tile: City[string]) =>
+    tile?.[2]?.island ? tile : Boolean(tile && tile[0] !== 'Bridge')
   if (
     Object.keys({ ...old, ...city }).some((k) => land(old[k]) !== land(city[k]))
   )
@@ -233,7 +244,15 @@ export function pick(
       : hit.object.name
   const [a, b] = id.split(',').map(Number)
   if (Math.max(Math.abs(a), Math.abs(b)) > 14) return
-  const result = { id, point: [a, b] as Point }
+  const result = { id, point: [hit.point.x, hit.point.z] as Point }
+  if (tool === 'Erase' && !size && city[id]?.[2]?.points.length) {
+    if (show) {
+      circle.scale.setScalar(0.3)
+      circle.position.set(hit.point.x, 0.025, hit.point.z)
+      circle.visible = true
+    }
+    return result
+  }
   if (!show) return result
   ring.position.set(a, lots.has(id) ? 0.015 : -0.16, b)
   ring.scale.set(1, 1, 1)
@@ -399,7 +418,12 @@ function frame(now: number) {
     g.position.x =
       [-2.8, 1.8, 2.2, -3.25][i] + 0.53 * Math.sin(t * 0.32 + i * 0.2)
   })
-  updateSea(renderer, scene, t, active || lightChanged)
+  updateSea(
+    renderer,
+    scene,
+    t,
+    active || lightChanged || renderer.shadowMap.needsUpdate,
+  )
   renderer.render(scene, cam)
 }
 requestAnimationFrame(frame)

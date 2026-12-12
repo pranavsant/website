@@ -92,7 +92,8 @@ try {
   await page.mouse.move(90, 450)
   await page.mouse.up()
   assert.ok(
-    Object.values(await read()).filter((t) => t[0] === 'Square').length > 5,
+    Object.values(await read()).flatMap((t) => t[2]?.points ?? []).length <
+      plants.length / 2,
   )
   await click('undo')
   assert.deepEqual(await read(), forest)
@@ -109,6 +110,14 @@ try {
   for (const [, tile] of houses) assert.deepEqual(tile, ['House', 1])
   await click('undo')
   assert.deepEqual(await read(), start)
+  await page.mouse.move(456, 380)
+  await page.keyboard.down('Space')
+  await page.mouse.down()
+  await page.mouse.move(700, 400)
+  await page.mouse.up()
+  await page.keyboard.up('Space')
+  assert.deepEqual(await read(), start)
+  await click('center')
   await page.mouse.move(450, 380)
   await page.mouse.down({ button: 'right' })
   await page.mouse.move(742, 430, { steps: 4 })
@@ -148,6 +157,27 @@ try {
     Object.values(await read()).filter(([k]) => k === 'Trees').length,
     Object.values(start).filter(([k]) => k === 'Trees').length + 1,
   )
+  await click('undo')
+  assert.deepEqual(await read(), start)
+  const client = await page.context().newCDPSession(page)
+  const touch = (type, ...points) =>
+    client.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map(([x, y], i) => ({ x, y, id: i + 1 })),
+    })
+  await touch('touchStart', [90, 240])
+  await touch('touchMove', [290, 255])
+  await touch('touchEnd')
+  assert.ok(Object.keys(await read()).length > Object.keys(start).length + 2)
+  await click('undo')
+  assert.deepEqual(await read(), start)
+  await touch('touchStart', [90, 240])
+  await touch('touchMove', [155, 255])
+  await touch('touchStart', [155, 255], [235, 280])
+  await touch('touchMove', [100, 255], [295, 280])
+  await touch('touchEnd')
+  assert.deepEqual(await read(), start)
+  assert.ok(await page.locator('#center').isVisible())
   await click('reset')
   assert.deepEqual(await read(), start)
   await page.addInitScript(() => {

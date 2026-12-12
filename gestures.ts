@@ -195,7 +195,8 @@ export function attachGestures(
     if (
       e.code === 'Space' &&
       !document.querySelector('dialog[open]') &&
-      !document.activeElement?.matches(':focus-visible:is(button,input)')
+      (canvas.matches(':hover') ||
+        !document.activeElement?.matches('button,input'))
     ) {
       e.preventDefault()
       space = true

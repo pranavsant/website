@@ -107,6 +107,15 @@ export function updateShore(city: City) {
   ctx.fillStyle = 'white'
   for (const id of Object.keys(city)) {
     if (city[id][0] === 'Bridge') continue
+    const grove = city[id][2]
+    if (grove?.island) {
+      for (const [x, z] of grove.points) {
+        ctx.beginPath()
+        ctx.arc(512 + x * 32, 512 + z * 32, 15, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      continue
+    }
     const [x, z] = id.split(',').map(Number)
     ctx.fillRect(496 + x * 32, 496 + z * 32, 32, 32)
   }

@@ -10,7 +10,7 @@ export type Kind =
 export type Point = [number, number]
 // Painted trees keep exact world coordinates. Old saves without a third field
 // still use the original three-tree garden.
-export type Grove = { garden: boolean; points: Point[] }
+export type Grove = { garden: boolean; island?: boolean; points: Point[] }
 export type City = Record<string, [Kind, number, Grove?]>
 export const key = (x: number, z: number) => x + ',' + z
 export function initial() {
@@ -77,7 +77,12 @@ export function edit(city: City, id: string, tool: Kind) {
     for (const cell of span.cells) next[cell] = ['Bridge', span.axis]
   } else if (tool === 'Water' || tool === 'Erase') {
     if (!old) return
-    if (tool === 'Water' || old[0] === 'Square' || old[0] === 'Bridge')
+    if (
+      tool === 'Water' ||
+      old[0] === 'Square' ||
+      old[0] === 'Bridge' ||
+      old[2]?.island
+    )
       delete next[id]
     else if (old[1] > 1) next[id] = [old[0], old[1] - 1]
     else next[id] = ['Square', 1]
@@ -131,12 +136,12 @@ function plant(city: City, x: number, z: number) {
       )
         return
     }
-  const grove = tile?.[2] ?? { garden: tile?.[0] === 'Trees', points: [] }
-  city[id] = [
-    'Trees',
-    1,
-    { garden: grove.garden, points: [...grove.points, [x, z]] },
-  ]
+  const grove = tile?.[2] ?? {
+    garden: tile?.[0] === 'Trees',
+    island: !tile,
+    points: [],
+  }
+  city[id] = ['Trees', 1, { ...grove, points: [...grove.points, [x, z]] }]
   return true
 }
 
@@ -175,6 +180,24 @@ export class Stroke {
       }
       if (changed) this.draft = next
       return
+    }
+    // Fine erasing removes the nearest painted tree, even when multiple
+    // trunks share the same storage cell. Never peel off a second layer.
+    if (this.tool === 'Erase' && !this.radius) {
+      const tile = this.draft[id]
+      const grove = tile?.[2]
+      if (grove?.points.length) {
+        this.visited.add(id)
+        const points = grove.points.filter(
+          ([u, v]) => Math.hypot(x - u, z - v) > 0.3,
+        )
+        if (points.length === grove.points.length) return
+        this.draft = { ...this.draft }
+        if (points.length) this.draft[id] = ['Trees', 1, { ...grove, points }]
+        else if (grove.island) delete this.draft[id]
+        else this.draft[id] = grove.garden ? ['Trees', 1] : ['Square', 1]
+        return
+      }
     }
     const [a, b] = id.split(',').map(Number)
     const range = Math.floor(this.radius)

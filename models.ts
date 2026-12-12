@@ -538,6 +538,35 @@ export function lot(city: City, x: number, z: number) {
     m.bridge(n, (x + z) % 2 === 0)
     return m
   }
+  for (const [u, v] of grove?.points ?? []) {
+    const seed = random(Math.round(u * 1000), Math.round(v * 1000))
+    const slim = seed() > 0.62
+    const h = slim ? 0.73 + seed() * 0.56 : 0.47 + seed() * 0.42
+    m.local(u - x, 0, v - z, seed() * Math.PI * 2, () => {
+      if (grove?.island) {
+        // Overlapping banks follow the tree positions, including across cell seams.
+        const width = 0.79 + seed() * 0.095
+        const y = 0.001 + seed() * 0.006
+        m.add(trunk, '#d1ac83', 0, -0.162, 0, width + 0.19, 0.266, width + 0.19)
+        m.add(round, '#ecd5a1', 0, -0.069, 0, width + 0.05, 0.073, width + 0.05)
+        m.add(round, '#a2b953', 0, y - 0.033, 0, width, 0.066, width)
+        for (const offset of [-0.24, 0.23])
+          m.add(ball, '#bfaa8d', offset, -0.162, 0.393, 0.19, 0.182, 0.157)
+      }
+      m.tree(0, 0, h, slim, seed)
+      m.add(
+        ball,
+        greens[Math.floor(seed() * greens.length)],
+        0.096,
+        0.065,
+        0.055,
+        0.25,
+        0.15,
+        0.21,
+      )
+    })
+  }
+  if (grove?.island) return m
   const park = kind === 'Trees',
     beacon = kind === 'Beacon'
   m.box('#bc9979', 0, -0.165, 0, 1, 0.29, 1)
@@ -546,8 +575,9 @@ export function lot(city: City, x: number, z: number) {
     const a = (i * Math.PI) / 2
     const neighbor =
       city[key(x + Math.round(Math.sin(a)), z + Math.round(Math.cos(a)))]
-    if (neighbor && neighbor[0] !== 'Bridge') continue
-    const landing = neighbor?.[1] === (i % 2 ? 1 : 2)
+    if (neighbor && neighbor[0] !== 'Bridge' && !neighbor[2]?.island) continue
+    const landing =
+      neighbor?.[0] === 'Bridge' && neighbor[1] === (i % 2 ? 1 : 2)
     m.local(0, 0, 0, a, () => {
       for (let j = -2; j <= 2; j++)
         m.box(
@@ -582,24 +612,6 @@ export function lot(city: City, x: number, z: number) {
     })
   }
   if (park) {
-    for (const [u, v] of grove?.points ?? []) {
-      const seed = random(Math.round(u * 1000), Math.round(v * 1000))
-      const slim = seed() > 0.62
-      const h = slim ? 0.73 + seed() * 0.56 : 0.47 + seed() * 0.42
-      m.local(u - x, 0, v - z, seed() * Math.PI * 2, () => {
-        m.tree(0, 0, h, slim, seed)
-        m.add(
-          ball,
-          greens[Math.floor(seed() * greens.length)],
-          0.096,
-          0.065,
-          0.055,
-          0.25,
-          0.15,
-          0.21,
-        )
-      })
-    }
     if (grove?.garden === false) return m
     m.tree(-0.19, -0.14, 0.78 + r() * 0.6, true, r)
     m.tree(0.18, 0.1, 0.59 + r() * 0.52, r() > 0.6, r)
