@@ -8,7 +8,7 @@ import {
 } from './sea'
 import * as T from 'three'
 import { boat, lot, Model } from './models'
-import { type City, key } from './city'
+import { type City, key, crossing } from './city'
 
 export const renderer = new T.WebGLRenderer({
   antialias: true,
@@ -131,8 +131,13 @@ export function draw(next: City, changed?: string) {
     if (lots.has(id)) continue
     const m = lot(city, x, z).mesh(mat)
     m.position.set(x, 0, z)
+    m.updateMatrixWorld()
     m.name = id
-    if (changed === id && !reduced.matches) m.userData.start = performance.now()
+    if (
+      (changed === id || (changed && city[id][0] === 'Bridge' && !old[id])) &&
+      !reduced.matches
+    )
+      m.userData.start = performance.now()
     scene.add(m)
     lots.set(id, m)
   }
@@ -140,7 +145,7 @@ export function draw(next: City, changed?: string) {
   ring.visible = false
 }
 const ray = new T.Raycaster()
-export function pick(x: number, y: number, show = false) {
+export function pick(x: number, y: number, show = false, bridge = false) {
   ray.setFromCamera(
     new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
     cam,
@@ -149,12 +154,29 @@ export function pick(x: number, y: number, show = false) {
   ring.visible = false
   if (!hit) return
   const id =
-    hit.object === water
+    hit.object === water || (bridge && hit.point.y < 0.09)
       ? key(Math.round(hit.point.x), Math.round(hit.point.z))
       : hit.object.name
   const [a, b] = id.split(',').map(Number)
   if (Math.max(Math.abs(a), Math.abs(b)) > 14) return
   ring.position.set(a, lots.has(id) ? 0.015 : -0.16, b)
+  ring.scale.set(1, 1, 1)
+  if (bridge && show) {
+    const span = crossing(city, id)
+    if (!span) return id
+    const [x, z] = span.cells[0].split(',').map(Number)
+    const width = span.cells.length
+    ring.scale.set(
+      span.axis === 1 ? width : 0.5,
+      1,
+      span.axis === 2 ? width : 0.5,
+    )
+    ring.position.set(
+      x + (span.axis === 1 ? (width - 1) / 2 : 0),
+      0.04,
+      z + (span.axis === 2 ? (width - 1) / 2 : 0),
+    )
+  }
   ring.visible = show
   return id
 }

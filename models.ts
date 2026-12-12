@@ -21,6 +21,18 @@ const parasol = new T.CylinderGeometry(0, 0.5, 1, 12, 1, true).toNonIndexed()
 parasol.computeVertexNormals()
 point.computeVertexNormals()
 spire.computeVertexNormals()
+const arch = new T.Shape()
+arch.moveTo(-0.5, -0.28)
+arch.lineTo(-0.5, 0.03)
+arch.quadraticCurveTo(0, 0.245, 0.5, 0.03)
+arch.lineTo(0.5, -0.28)
+arch.lineTo(0.406, -0.28)
+arch.bezierCurveTo(0.4, 0.155, -0.4, 0.155, -0.406, -0.28)
+arch.closePath()
+const spanStone = new T.ExtrudeGeometry(arch, {
+  depth: 0.4,
+  bevelEnabled: false,
+}).translate(0, 0, -0.2)
 const dark = '#374e4f',
   cream = '#fff3cd',
   wood = '#ad6742',
@@ -384,6 +396,27 @@ export class Model {
       this.add(ball, wood, 0, 0.58, 0, 0.041, 0.044, 0.041)
     }
   }
+  bridge(axis: number, lamp: boolean) {
+    this.local(0, 0, 0, axis === 1 ? 0 : Math.PI / 2, () => {
+      this.add(spanStone, '#daaf85', 0, 0, 0, 1, 1, 1)
+      for (let i = -5; i <= 5; i++) {
+        const x = i / 11,
+          y = 0.145 - 0.43 * x * x,
+          slope = Math.atan(-0.86 * x)
+        this.box(cream, x, y, 0, 0.102, 0.036, 0.44, 0, 0, slope)
+        for (const z of [-0.204, 0.204]) {
+          this.box(wood, x, y + 0.121, z, 0.105, 0.024, 0.037, 0, 0, slope)
+          if (i % 2 === 0) this.box(iron, x, y + 0.066, z, 0.021, 0.122, 0.022)
+        }
+      }
+      if (lamp) {
+        this.add(round, iron, 0, 0.355, -0.2, 0.028, 0.415, 0.028)
+        this.box('#ffca55', 0, 0.567, -0.2, 0.092, 0.121, 0.092)
+        this.add(point, iron, 0, 0.663, -0.2, 0.2, 0.085, 0.2)
+        this.box(iron, 0, 0.502, -0.2, 0.118, 0.023, 0.118)
+      }
+    })
+  }
   tower(n: number, beacon: boolean) {
     const h = (beacon ? 1.09 : 2.02) + (n - 1) * 0.4
     if (beacon) {
@@ -501,14 +534,20 @@ export function lot(city: City, x: number, z: number) {
   const [kind, n] = city[key(x, z)],
     m = new Model(),
     r = random(x, z)
+  if (kind === 'Bridge') {
+    m.bridge(n, (x + z) % 2 === 0)
+    return m
+  }
   const park = kind === 'Trees',
     beacon = kind === 'Beacon'
   m.box('#bc9979', 0, -0.165, 0, 1, 0.29, 1)
   m.box(park ? '#a5bc5e' : '#ecd4ad', 0, -0.03, 0, 1, 0.06, 1)
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2
-    if (city[key(x + Math.round(Math.sin(a)), z + Math.round(Math.cos(a)))])
-      continue
+    const neighbor =
+      city[key(x + Math.round(Math.sin(a)), z + Math.round(Math.cos(a)))]
+    if (neighbor && neighbor[0] !== 'Bridge') continue
+    const landing = neighbor?.[1] === (i % 2 ? 1 : 2)
     m.local(0, 0, 0, a, () => {
       for (let j = -2; j <= 2; j++)
         m.box(
@@ -521,7 +560,7 @@ export function lot(city: City, x: number, z: number) {
           0.06,
         )
       m.box(cream, 0, -0.015, 0.487, 1, 0.055, 0.077)
-      if (park || beacon)
+      if ((park || beacon) && !landing)
         for (let j = 0; j < 6; j++) {
           const size = 0.14 + r() * 0.28
           m.add(

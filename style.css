@@ -390,3 +390,15 @@ h2 {
     font-size: 14px;
   }
 }
+@media (max-width: 650px) {
+  #palette button {
+    width: calc((100% - 5px) / 6);
+    font-size: clamp(10px, 3vw, 12px);
+  }
+}
+@media (min-width: 651px) and (max-height: 540px) and (max-width: 770px) {
+  #history,
+  #view {
+    bottom: 92px;
+  }
+}

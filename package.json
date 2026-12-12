@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node check.mjs"
+    "test": "node --experimental-strip-types --test city.test.mjs && node check.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.0",

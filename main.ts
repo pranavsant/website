@@ -205,7 +205,7 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Choose a tool, then tap the sea to grow your island. Tap a house or clocktower again to add a floor.</p><p><strong>Trees</strong> plants a garden. <strong>Erase</strong> removes one level at a time, leaving a paved square. <strong>Water</strong> clears a whole tile.</p><p>Drag to turn or tilt the view. Pinch or scroll to zoom.</p><p>Use 1–5 to pick a tool, Z to undo, Y to redo, and H to return to the starting view.</p>`,
+    `<p>Choose a tool, then tap the sea to grow your island. Tap a house or clocktower again to add a floor.</p><p><strong>Trees</strong> plants a garden. <strong>Erase</strong> removes one level at a time, leaving a paved square. <strong>Water</strong> clears a whole tile.</p><p>Choose <strong>Bridge</strong> and tap water between two shores, up to five tiles apart.</p><p>Drag to turn or tilt the view. Pinch or scroll to zoom.</p><p>Use 1–6 to pick a tool, Z to undo, Y to redo, and H to return to the starting view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
@@ -250,7 +250,8 @@ canvas.onpointermove = (e) => {
     y = e.clientY,
     p = pointers.get(e.pointerId)
   if (!p) {
-    if (!pointers.size && e.pointerType === 'mouse') pick(x, y, true)
+    if (!pointers.size && e.pointerType === 'mouse')
+      pick(x, y, true, tool === 'Bridge')
     return
   }
   const before = pointers.size === 2 ? distance() : 0
@@ -261,7 +262,7 @@ canvas.onpointermove = (e) => {
 }
 canvas.onpointerup = (e) => {
   if (!pointers.delete(e.pointerId) || drag) return
-  const id = pick(e.clientX, e.clientY)
+  const id = pick(e.clientX, e.clientY, false, tool === 'Bridge')
   if (!id) {
     toast('Build closer to the island')
     return
@@ -272,11 +273,13 @@ canvas.onpointerup = (e) => {
     chime(next[id]?.[1])
   } else
     toast(
-      tool === 'Water' || tool === 'Erase'
-        ? 'Choose a built tile'
-        : tool === 'Trees'
-          ? 'Already planted'
-          : 'Maximum height',
+      tool === 'Bridge'
+        ? 'Tap a gap of 1–5 water tiles between shores'
+        : tool === 'Water' || tool === 'Erase'
+          ? 'Choose a built tile'
+          : tool === 'Trees'
+            ? 'Already planted'
+            : 'Maximum height',
     )
 }
 canvas.onpointercancel = (e) => {

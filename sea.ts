@@ -95,6 +95,7 @@ export function updateShore(city: City) {
   ctx.clearRect(0, 0, 1024, 1024)
   ctx.fillStyle = 'white'
   for (const id of Object.keys(city)) {
+    if (city[id][0] === 'Bridge') continue
     const [x, z] = id.split(',').map(Number)
     ctx.fillRect(496 + x * 32, 496 + z * 32, 32, 32)
   }
