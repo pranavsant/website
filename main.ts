@@ -5,6 +5,8 @@ import {
   RotateCcw,
   Sun,
   Moon,
+  Sunset,
+  Scan,
   Camera,
   Volume2,
   VolumeX,
@@ -48,7 +50,7 @@ ${button('help', 'How to play', 'circle-help')}
     )
     .join('')}</div>
 <div class="panel" id="history">${button('undo', 'Undo', 'undo-2')}${button('redo', 'Redo', 'redo-2')}<b></b>${button('reset', 'Restore starting city', 'rotate-ccw')}</div>
-<div class="panel" id="view">${button('light', 'Switch to night', 'sun')}<b></b>${button('photo', 'Download city as PNG', 'camera')}</div>
+<div class="panel" id="view">${button('center', 'Return to starting view', 'scan')}${button('light', 'Switch to sunset', 'sun')}<b></b>${button('photo', 'Download city as PNG', 'camera')}</div>
 <div role="status" id="toast"></div>
 <dialog aria-labelledby="title">${button('close', 'Close', 'x')}<article></article></dialog>`,
 )
@@ -61,6 +63,8 @@ const refresh = () =>
       RotateCcw,
       Sun,
       Moon,
+      Sunset,
+      Scan,
       Camera,
       Volume2,
       VolumeX,
@@ -81,7 +85,7 @@ canvas.setAttribute(
 const storage = 'pranav.coast.v1'
 let city = initial(),
   tool: Kind = 'House',
-  dark = false,
+  phase = 0,
   sound = false,
   audio: AudioContext | undefined
 let timer = 0
@@ -147,7 +151,7 @@ redo.onclick = () => {
 }
 $('reset').onclick = () => {
   commit(initial())
-  home()
+  recenter()
   toast('Starting city restored · Undo to go back')
 }
 function toggle(id: string, label: string, icon: string) {
@@ -157,14 +161,22 @@ function toggle(id: string, label: string, icon: string) {
   b.innerHTML = '<i data-lucide="' + icon + '"></i>'
   refresh()
 }
+function recenter() {
+  document.body.classList.remove('exploring')
+  hide()
+  home()
+}
+$('center').onclick = recenter
+const times = ['day', 'sunset', 'night'] as const
 $('light').onclick = () => {
-  dark = !dark
-  lighting(dark)
-  document.body.classList.toggle('night', dark)
+  phase = (phase + 1) % times.length
+  lighting(times[phase])
+  document.body.classList.toggle('night', times[phase] === 'night')
+  document.body.classList.toggle('sunset', times[phase] === 'sunset')
   toggle(
     'light',
-    dark ? 'Switch to day' : 'Switch to night',
-    dark ? 'moon' : 'sun',
+    'Switch to ' + times[(phase + 1) % times.length],
+    ['sun', 'sunset', 'moon'][phase],
   )
 }
 $('sound').onclick = () => {
@@ -205,7 +217,7 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Choose a tool, then tap the sea to grow your island. Tap a house or clocktower again to add a floor.</p><p><strong>Trees</strong> plants a garden. <strong>Erase</strong> removes one level at a time, leaving a paved square. <strong>Water</strong> clears a whole tile.</p><p>Choose <strong>Bridge</strong> and tap water between two shores, up to five tiles apart.</p><p>Drag to turn or tilt the view. Pinch or scroll to zoom.</p><p>Use 1–6 to pick a tool, Z to undo, Y to redo, and H to return to the starting view.</p>`,
+    `<p>Choose a tool, then tap the sea to grow your island. Tap a house or clocktower again to add a floor.</p><p><strong>Trees</strong> plants a garden. <strong>Erase</strong> removes one level at a time, leaving a paved square. <strong>Water</strong> clears a whole tile.</p><p>Choose <strong>Bridge</strong> and tap water between two shores, up to five tiles apart.</p><p>Drag to turn or tilt the view. Pinch or scroll to zoom. Tap the sun to cycle through sunset, night and day.</p><p>Use 1–6 to pick a tool, Z to undo, Y to redo, and H to return to the starting view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
@@ -226,7 +238,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault()
     ;(k === 'y' || e.shiftKey ? redo : undo).click()
   } else if (!e.metaKey && !e.ctrlKey) {
-    if (k === 'h') home()
+    if (k === 'h') recenter()
     buttons[+k - 1]?.click()
   }
 })
@@ -257,6 +269,7 @@ canvas.onpointermove = (e) => {
   const before = pointers.size === 2 ? distance() : 0
   if (Math.hypot(x - start[0], y - start[1]) > 5) drag = true
   pointers.set(e.pointerId, [x, y])
+  if (drag) document.body.classList.add('exploring')
   if (before) magnify(distance() / before)
   else if (drag) rotate(x - p[0], y - p[1])
 }
@@ -290,5 +303,6 @@ canvas.onpointerleave = hide
 canvas.onwheel = (e) => {
   e.preventDefault()
   hide()
+  document.body.classList.add('exploring')
   magnify(Math.exp(-e.deltaY * 0.001))
 }

@@ -14,6 +14,7 @@ const uniforms = {
   shore: { value: mask },
   reflection: { value: reflection.texture },
   night: { value: 0 },
+  sunset: { value: 0 },
   time: { value: 0 },
 }
 const sea = new T.ShaderMaterial({
@@ -37,6 +38,7 @@ const sea = new T.ShaderMaterial({
  uniform sampler2D shore;
  uniform sampler2D reflection;
  uniform float night;
+ uniform float sunset;
  uniform float time;
  float hash(vec2 p){
    vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -63,6 +65,13 @@ const sea = new T.ShaderMaterial({
    float sky=smoothstep(-.11,1.03,uvScreen.y);
    vec3 day=mix(vec3(.42,.78,.83),vec3(.96,.97,.93),sky);
    day=mix(day,vec3(.26,.79,.76),smoothstep(.002,.36,f));
+   // Warm band of broken light between the viewer and the low western sun.
+   float streak=uvScreen.x-.25+.013*wave+.005*fine;
+   float glow=exp(-streak*streak*34.)*(1.-.8*smoothstep(.68,.91,uvScreen.y));
+   vec3 dusk=mix(vec3(.49,.54,.73),vec3(1.,.77,.64),sky);
+   dusk+=glow*vec3(.18,.095,.018)*(.78+.16*wave);
+   dusk=mix(dusk,vec3(.61,.62,.78),smoothstep(.02,.4,f)*.65);
+   day=mix(day,dusk,sunset);
    vec3 water=mix(day,vec3(.045,.15,.26)+vec3(.12,.16,.19)*sky+vec3(.01,.2,.17)*f,night);
    vec2 offset=vec2(.005*wave+.003*fine,.002*wave+.001*fine);
    vec4 reflected=texture2D(reflection,vec2(uvScreen.x,1.-uvScreen.y)+offset);
@@ -72,6 +81,7 @@ const sea = new T.ShaderMaterial({
    float crest=1.-smoothstep(.008,.036,abs(f-.22-.034*sin(t*1.3+p.x*4.)));
    water=mix(water,vec3(.86,1.,.95),(.45*crest+smoothstep(.29,.4,f))*(1.-night*.78));
    float sparkle=glints(p*vec2(1.45,4.1))+.63*glints(p*vec2(2.3,5.2)+8.6);
+   water+=sunset*glow*vec3(.26,.21,.12)*smoothstep(1.,1.9,wave+.6*fine)*(.35+.65*sin(p.x*9.+p.y*7.+wave)*sin(p.x*9.+p.y*7.+wave));
    water+=.004*(wave+.5*fine);
    water=mix(water,vec3(1.),min(1.,sparkle)*(.8-.58*night));
    gl_FragColor=vec4(water,1.);
@@ -87,6 +97,7 @@ shade.position.y = level + 0.001
 shade.receiveShadow = true
 water.position.y = level
 export const seaLight = uniforms.night
+export const sunsetLight = uniforms.sunset
 export function addSea(scene: T.Scene) {
   scene.add(water, shade)
 }
@@ -114,6 +125,7 @@ export function alignReflection(cam: T.OrthographicCamera, target: T.Vector3) {
     Math.ceil(innerHeight * scale),
   )
   mirror.copy(cam)
+  mirror.layers.set(0)
   mirror.position.y = 2 * level - cam.position.y
   mirror.lookAt(target.x, 2 * level - target.y, target.z)
   dirty = true

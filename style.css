@@ -402,3 +402,32 @@ h2 {
     bottom: 92px;
   }
 }
+body.sunset {
+  --ink: #3f3040;
+  --quiet: #493a4a;
+  --accent: #bb472b;
+}
+#center {
+  display: none;
+}
+.exploring #center {
+  display: flex;
+}
+header,
+#hint {
+  transition: opacity 0.28s ease;
+}
+#hint {
+  pointer-events: none;
+}
+.exploring header,
+.exploring #hint {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  header,
+  #hint,
+  button {
+    transition: none;
+  }
+}

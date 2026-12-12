@@ -1,6 +1,11 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+const server = process.argv.includes('--production')
+  ? await (
+      await import('vite')
+    ).preview({ preview: { port: 0, host: '127.0.0.1' } })
+  : undefined
 try {
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
@@ -11,7 +16,7 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await page.goto('http://localhost:5173/')
+  await page.goto(server?.resolvedUrls.local[0] ?? 'http://localhost:5173/')
   await page.waitForSelector('#palette')
   await page.waitForTimeout(800)
   const screenshot = (name) =>
@@ -68,9 +73,19 @@ try {
   await page.mouse.move(742, 430, { steps: 4 })
   await page.mouse.up()
   await page.mouse.move(10, 10)
+  assert.ok(await page.locator('#center').isVisible())
+  await page.waitForTimeout(420)
   await screenshot('reverse')
   assert.deepEqual(await read(), start)
-  await page.keyboard.press('h')
+  await click('center')
+  assert.deepEqual(await read(), start)
+  await click('light')
+  await page.waitForTimeout(1500)
+  await screenshot('sunset')
+  assert.equal(
+    await page.locator('#light').getAttribute('title'),
+    'Switch to night',
+  )
   await click('light')
   await page.waitForTimeout(1500)
   await screenshot('night')
@@ -82,6 +97,7 @@ try {
   await click('light')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(1300)
+  await page.locator('[data-tool=House]').click()
   await screenshot('phone')
   await page.locator('[data-tool=Trees]').tap()
   await page.touchscreen.tap(140, 250)
@@ -103,8 +119,9 @@ try {
   )
   assert.deepEqual(errors, [])
   console.log(
-    'Desktop edits, undo/redo, reload, lighting, download, dialog, touch and reset passed.',
+    'Edits, crossings, undo/redo, reload, camera, lighting, download, dialog, touch, reset and fallback passed.',
   )
 } finally {
   await browser.close()
+  await server?.close()
 }

@@ -2,6 +2,7 @@ import {
   addSea,
   alignReflection,
   seaLight,
+  sunsetLight,
   updateSea,
   updateShore,
   water,
@@ -54,6 +55,8 @@ const ring = new T.Mesh(
     depthTest: false,
   }),
 )
+ring.layers.set(1)
+cam.layers.enable(1)
 ring.renderOrder = 5
 scene.add(ring)
 ring.visible = false
@@ -183,9 +186,40 @@ export function pick(x: number, y: number, show = false, bridge = false) {
 export function hide() {
   ring.visible = false
 }
-let night = 0
-export function lighting(dark: boolean) {
-  night = +dark
+export type Light = 'day' | 'sunset' | 'night'
+let mode: Light = 'day'
+const windows = { value: 0 }
+export function lighting(next: Light) {
+  mode = next
+}
+function updateLight(step: number) {
+  const approach = (value: number, target: number) =>
+    Math.abs(value - target) < 0.003 ? target : value + (target - value) * step
+  const prior = sunsetLight.value
+  const dusk = (sunsetLight.value = approach(prior, Number(mode === 'sunset')))
+  const dark = (seaLight.value = approach(
+    seaLight.value,
+    Number(mode === 'night'),
+  ))
+  windows.value = dark + 0.26 * dusk
+  sun.intensity = 3.15 - 2.5 * dark + 0.44 * dusk
+  sky.intensity = 1.96 - 1.32 * dark - 0.33 * dusk
+  sky.color.setRGB(
+    1 - 0.85 * dark - 0.16 * dusk,
+    0.96 - 0.67 * dark - 0.27 * dusk,
+    1,
+  )
+  sun.color.setRGB(
+    1 - 0.66 * dark,
+    0.84 - 0.35 * dark - 0.43 * dusk,
+    0.61 + 0.39 * dark - 0.49 * dusk,
+  )
+  if (prior !== dusk) {
+    sun.position.set(-6 - dusk * 4, 10 - 5.2 * dusk, 5 - 3.8 * dusk)
+    renderer.shadowMap.needsUpdate = true
+    return true
+  }
+  return false
 }
 const positions = [
   [-4.5, 1.52, 0.94],
@@ -194,7 +228,7 @@ const positions = [
   [-2.05, 4.45, 0.48],
 ]
 mat.onBeforeCompile = (shader) => {
-  shader.uniforms.night = seaLight
+  shader.uniforms.night = windows
   shader.vertexShader =
     'attribute float lamp; varying float lit;\n' +
     shader.vertexShader.replace(
@@ -253,18 +287,11 @@ function frame(now: number) {
   requestAnimationFrame(frame)
   const active = [...lots.values()].some((m) => m.userData.start)
   if (!active && now - last < 32) return
+  const lightChanged = updateLight(
+    reduced.matches ? 1 : 1 - Math.exp(-(now - last) / 210),
+  )
   last = now
   const t = reduced.matches ? 0 : now * 0.001
-  const u = seaLight
-  u.value += (night - u.value) * (reduced.matches ? 1 : 0.13)
-  sun.intensity = 3.15 - u.value * 2.5
-  sky.intensity = 1.96 - u.value * 1.32
-  sky.color.setRGB(1 - u.value * 0.85, 0.96 - u.value * 0.67, 1)
-  sun.color.setRGB(
-    1 - u.value * 0.66,
-    0.84 - u.value * 0.35,
-    0.61 + u.value * 0.39,
-  )
   for (const m of lots.values())
     if (m.userData.start) {
       const p = Math.min(1, (now - m.userData.start) / 360)
@@ -292,7 +319,7 @@ function frame(now: number) {
     g.position.x =
       [-2.8, 1.8, 2.2, -3.25][i] + 0.53 * Math.sin(t * 0.32 + i * 0.2)
   })
-  updateSea(renderer, scene, t, active)
+  updateSea(renderer, scene, t, active || lightChanged)
   renderer.render(scene, cam)
 }
 requestAnimationFrame(frame)
