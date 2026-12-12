@@ -531,7 +531,7 @@ export class Model {
   }
 }
 export function lot(city: City, x: number, z: number) {
-  const [kind, n] = city[key(x, z)],
+  const [kind, n, grove] = city[key(x, z)],
     m = new Model(),
     r = random(x, z)
   if (kind === 'Bridge') {
@@ -582,6 +582,25 @@ export function lot(city: City, x: number, z: number) {
     })
   }
   if (park) {
+    for (const [u, v] of grove?.points ?? []) {
+      const seed = random(Math.round(u * 1000), Math.round(v * 1000))
+      const slim = seed() > 0.62
+      const h = slim ? 0.73 + seed() * 0.56 : 0.47 + seed() * 0.42
+      m.local(u - x, 0, v - z, seed() * Math.PI * 2, () => {
+        m.tree(0, 0, h, slim, seed)
+        m.add(
+          ball,
+          greens[Math.floor(seed() * greens.length)],
+          0.096,
+          0.065,
+          0.055,
+          0.25,
+          0.15,
+          0.21,
+        )
+      })
+    }
+    if (grove?.garden === false) return m
     m.tree(-0.19, -0.14, 0.78 + r() * 0.6, true, r)
     m.tree(0.18, 0.1, 0.59 + r() * 0.52, r() > 0.6, r)
     m.tree(-0.21, 0.23, 0.41 + r() * 0.29, false, r)

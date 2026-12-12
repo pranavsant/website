@@ -7,7 +7,11 @@ export type Kind =
   | 'Erase'
   | 'Beacon'
   | 'Square'
-export type City = Record<string, [Kind, number]>
+export type Point = [number, number]
+// Painted trees keep exact world coordinates. Old saves without a third field
+// still use the original three-tree garden.
+export type Grove = { garden: boolean; points: Point[] }
+export type City = Record<string, [Kind, number, Grove?]>
 export const key = (x: number, z: number) => x + ',' + z
 export function initial() {
   const city: City = {}
@@ -83,4 +87,105 @@ export function edit(city: City, id: string, tool: Kind) {
     next[id] = [tool, height]
   }
   return next
+}
+
+export const gardenOffsets: Point[] = [
+  [-0.19, -0.14],
+  [0.18, 0.1],
+  [-0.21, 0.23],
+]
+export function brushRadius(tool: Kind, size: number) {
+  if (tool === 'Trees') return [0.18, 0.62, 1.12][size]
+  if (tool === 'Erase' || tool === 'Water') return [0, 1.08, 1.75][size]
+  return 0
+}
+function inBounds(x: number, z: number) {
+  return Math.max(Math.abs(x), Math.abs(z)) <= 14
+}
+
+function plant(city: City, x: number, z: number) {
+  const a = Math.round(x),
+    b = Math.round(z),
+    id = key(a, b),
+    tile = city[id]
+  if (!inBounds(a, b) || (tile && tile[0] !== 'Trees' && tile[0] !== 'Square'))
+    return
+  // Look across tile edges too, so a stroke crossing a seam stays evenly spaced.
+  for (let i = a - 1; i <= a + 1; i++)
+    for (let j = b - 1; j <= b + 1; j++) {
+      const near = city[key(i, j)]
+      if (!near) continue
+      if (near[0] === 'Trees') {
+        if (
+          near[2]?.garden !== false &&
+          gardenOffsets.some(
+            ([u, v]) => Math.hypot(x - i - u, z - j - v) < 0.36,
+          )
+        )
+          return
+        if (near[2]?.points.some(([u, v]) => Math.hypot(x - u, z - v) < 0.36))
+          return
+      } else if (
+        near[0] !== 'Square' &&
+        Math.max(Math.abs(i - x), Math.abs(j - z)) < 0.59
+      )
+        return
+    }
+  const grove = tile?.[2] ?? { garden: tile?.[0] === 'Trees', points: [] }
+  city[id] = [
+    'Trees',
+    1,
+    { garden: grove.garden, points: [...grove.points, [x, z]] },
+  ]
+  return true
+}
+
+// A stroke owns a draft. The caller can publish any intermediate snapshot
+// without mutating previous renders, undo history or the saved city.
+export class Stroke {
+  tool: Kind
+  radius: number
+  draft: City
+  private visited = new Set<string>()
+  private lastTree?: Point
+  private sequence = 0
+  constructor(city: City, tool: Kind, size = 0) {
+    this.tool = tool
+    this.radius = brushRadius(tool, size)
+    this.draft = city
+  }
+  stamp(id: string, [x, z]: Point) {
+    if (this.tool === 'Trees') {
+      if (
+        this.lastTree &&
+        Math.hypot(x - this.lastTree[0], z - this.lastTree[1]) < 0.19
+      )
+        return
+      this.lastTree = [x, z]
+      const next = { ...this.draft }
+      let changed = plant(next, x, z)
+      // Rotate each sunflower pattern along the path to avoid regular rows.
+      const phase = this.sequence++ * 1.79
+      const count = this.radius < 0.3 ? 0 : Math.ceil(12 * this.radius ** 2)
+      for (let i = 1; i <= count; i++) {
+        const theta = phase + i * 2.39996,
+          r = this.radius * Math.sqrt(i / count)
+        if (plant(next, x + r * Math.cos(theta), z + r * Math.sin(theta)))
+          changed = true
+      }
+      if (changed) this.draft = next
+      return
+    }
+    const [a, b] = id.split(',').map(Number)
+    const range = Math.floor(this.radius)
+    for (let dx = -range; dx <= range; dx++)
+      for (let dz = -range; dz <= range; dz++) {
+        if (Math.hypot(dx, dz) > this.radius || !inBounds(a + dx, b + dz))
+          continue
+        const cell = key(a + dx, b + dz)
+        if (this.visited.has(cell)) continue
+        this.visited.add(cell)
+        this.draft = edit(this.draft, cell, this.tool) ?? this.draft
+      }
+  }
 }

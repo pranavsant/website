@@ -28,3 +28,30 @@ test('open water and parallel bridges are not landing points', () => {
     undefined,
   )
 })
+
+import { Stroke } from './city.ts'
+test('a stroke can revisit a cell without stacking or erasing twice', () => {
+  const before = { '0,0': ['House', 3], '1,0': ['Tower', 2] }
+  const s = new Stroke(before, 'Erase', 1)
+  for (const id of ['0,0', '1,0', '0,0']) s.stamp(id, [0, 0])
+  assert.deepEqual(s.draft, { '0,0': ['House', 2], '1,0': ['Tower', 1] })
+  assert.equal(before['0,0'][1], 3)
+  const build = new Stroke({}, 'House')
+  for (let i = 0; i < 10; i++) build.stamp('1,1', [1, 1])
+  assert.deepEqual(build.draft['1,1'], ['House', 1])
+})
+test('freehand tree locations survive saving, space across borders and respect buildings', () => {
+  const city = { '2,0': ['House', 2] }
+  const s = new Stroke(city, 'Trees')
+  for (const x of [0.43, 0.54, 0.92, 1.94]) s.stamp('0,0', [x, 0.06])
+  assert.deepEqual(s.draft['0,0'][2].points, [[0.43, 0.06]])
+  assert.deepEqual(s.draft['1,0'][2].points, [[0.92, 0.06]])
+  assert.deepEqual(s.draft['2,0'], city['2,0'])
+  assert.deepEqual(JSON.parse(JSON.stringify(s.draft)), s.draft)
+})
+test('large tree brushes spread beyond one lot without affecting old gardens', () => {
+  const s = new Stroke({ '0,0': garden }, 'Trees', 2)
+  s.stamp('0,0', [0, 0])
+  assert.ok(Object.keys(s.draft).length > 2)
+  assert.notEqual(s.draft['0,0'][2]?.garden, false)
+})
