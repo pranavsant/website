@@ -1,0 +1,89 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 800 },
+    hasTouch: true,
+  })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.goto('http://localhost:5173/')
+  await page.waitForSelector('#palette')
+  await page.waitForTimeout(800)
+  const screenshot = (name) =>
+    page.screenshot({ path: '/tmp/' + name + '.png' })
+  await screenshot('coast')
+  if (process.argv.includes('--fallback')) {
+    const { writeFile } = await import('node:fs/promises')
+    const data = await page
+      .locator('canvas')
+      .evaluate((c) => c.toDataURL('image/webp', 0.92))
+    await writeFile(
+      'public/coast.webp',
+      Buffer.from(data.split(',')[1], 'base64'),
+    )
+  }
+
+  const read = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('pranav.coast.v1')))
+  const click = (id) => page.locator('#' + id).click()
+  await page.mouse.click(170, 560)
+  const added = await read()
+  assert.ok(added)
+  await click('undo')
+  const start = await read()
+  const id = Object.keys(added).find((k) => !start[k])
+  assert.deepEqual(added[id], ['House', 1])
+  await click('redo')
+  assert.deepEqual(await read(), added)
+  await page.reload()
+  await page.waitForSelector('#palette')
+  await page.mouse.click(170, 560)
+  assert.deepEqual((await read())[id], ['House', 2])
+  await page.keyboard.press('5')
+  await page.mouse.click(170, 560)
+  assert.deepEqual(await read(), added)
+  await page.keyboard.press('4')
+  await page.mouse.click(170, 560)
+  assert.deepEqual(await read(), start)
+  await click('light')
+  await page.waitForTimeout(1500)
+  await screenshot('night')
+  const download = page.waitForEvent('download')
+  await click('photo')
+  assert.match((await download).suggestedFilename(), /png$/)
+  await click('about')
+  await page.keyboard.press('Escape')
+  await click('light')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(1300)
+  await screenshot('phone')
+  await page.locator('[data-tool=Trees]').tap()
+  await page.touchscreen.tap(140, 250)
+  assert.equal(
+    Object.values(await read()).filter(([k]) => k === 'Trees').length,
+    Object.values(start).filter(([k]) => k === 'Trees').length + 1,
+  )
+  await click('reset')
+  assert.deepEqual(await read(), start)
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null
+  })
+  await page.reload()
+  await page.waitForSelector('#fallback img')
+  assert.ok(
+    await page
+      .locator('#fallback img')
+      .evaluate((img) => img.complete && img.naturalWidth > 0),
+  )
+  assert.deepEqual(errors, [])
+  console.log(
+    'Desktop edits, undo/redo, reload, lighting, download, dialog, touch and reset passed.',
+  )
+} finally {
+  await browser.close()
+}
