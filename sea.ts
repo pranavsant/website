@@ -106,7 +106,7 @@ export function updateShore(city: City) {
   ctx.clearRect(0, 0, 1024, 1024)
   ctx.fillStyle = 'white'
   for (const id of Object.keys(city)) {
-    if (city[id][0] === 'Bridge') continue
+    if (city[id][0] === 'Bridge' && !city[id][3]) continue
     const soil = city[id][3]
     if (soil) {
       const [x, z] = id.split(',').map(Number)

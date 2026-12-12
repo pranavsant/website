@@ -116,3 +116,36 @@ test('a thin sliver of painted shore cannot support a house', () => {
   land.stamp('0,0', [0, 0])
   assert.equal(edit(land.draft, '1,0', 'House'), undefined)
 })
+test('a bridge crosses a diagonal painted canal and erases back to the original banks', () => {
+  const land = new Stroke({}, 'Land', 2)
+  land.stamp('0,0', [0, 0])
+  const canal = new Stroke(land.draft, 'Water')
+  for (let i = -18; i <= 18; i++) canal.stamp('0,0', [i / 10, i / 10])
+  const built = edit(canal.draft, '0,0', 'Bridge', [0, 0])
+  const link = built['0,0'][3].link
+  assert.ok(Math.abs(Math.abs(Math.sin(link.angle)) - Math.SQRT1_2) < 0.01)
+  assert.ok(link.length < 1.1)
+  assert.deepEqual(edit(built, '0,0', 'Erase'), canal.draft)
+})
+
+test('cutting away a distant bank removes the unsupported crossing', () => {
+  const land = new Stroke({}, 'Land', 2)
+  land.stamp('0,0', [0, 0])
+  const channel = new Stroke(land.draft, 'Water', 1)
+  for (let i = -20; i <= 20; i++) channel.stamp('0,0', [i / 10, 0])
+  const connected = edit(channel.draft, '0,0', 'Bridge', [0, 0])
+  assert.ok(connected['0,0'][3].link)
+  const cut = new Stroke(connected, 'Water')
+  cut.stamp('0,1', [0, 0.8])
+  assert.equal(cut.draft['0,0'], undefined)
+  assert.equal(connected['0,0'][0], 'Bridge')
+})
+test('wide water brush preserves its nine-lot footprint in the original town', () => {
+  const town = {}
+  for (let x = -1; x <= 1; x++)
+    for (let z = -1; z <= 1; z++) town[x + ',' + z] = garden
+  const water = new Stroke(town, 'Water', 2)
+  water.stamp('0,0', [0, 0])
+  assert.deepEqual(water.draft, {})
+  assert.equal(Object.keys(town).length, 9)
+})

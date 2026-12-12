@@ -16,6 +16,7 @@ import {
   type City,
   key,
   crossing,
+  canalLink,
   type Kind,
   type Point,
   brushRadius,
@@ -211,6 +212,7 @@ export function endPicking() {
   hide()
 }
 export function hide() {
+  ring.rotation.y = 0
   ring.visible = circle.visible = false
   for (const item of footprint) item.visible = false
 }
@@ -267,7 +269,7 @@ export function pick(
     }
     return { id, point }
   }
-  if (tool === 'Water') {
+  if (tool === 'Water' && (!city[id] || city[id][3])) {
     const p =
       hit.object === water ? ray.ray.intersectPlane(plane, ground)! : hit.point
     if (show) {
@@ -277,7 +279,8 @@ export function pick(
     }
     return { id, point: [p.x, p.z] as Point }
   }
-  const result = { id, point: [hit.point.x, hit.point.z] as Point }
+  const sample = tool === 'Bridge' && onPlane ? onPlane : hit.point
+  const result = { id, point: [sample.x, sample.z] as Point }
   if (tool === 'Erase' && !size && city[id]?.[2]?.points.length) {
     if (show) {
       circle.scale.setScalar(0.3)
@@ -290,6 +293,14 @@ export function pick(
   ring.position.set(a, lots.has(id) ? 0.015 : -0.16, b)
   ring.scale.set(1, 1, 1)
   if (tool === 'Bridge') {
+    const link = canalLink(city, id, result.point)
+    if (link) {
+      ring.position.set(link.x, 0.04, link.z)
+      ring.rotation.y = link.angle
+      ring.scale.set(link.length, 1, 0.4)
+      ring.visible = true
+      return result
+    }
     const crossingHere = crossing(city, id)
     if (!crossingHere) return result
     const [u, v] = crossingHere.cells[0].split(',').map(Number)
@@ -305,7 +316,7 @@ export function pick(
       v + (crossingHere.axis === 2 ? (width - 1) / 2 : 0),
     )
   } else if (size) {
-    const radius = brushRadius(tool, size)
+    const radius = brushRadius(tool === 'Water' ? 'Erase' : tool, size)
     let i = 0
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++) {

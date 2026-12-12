@@ -534,6 +534,19 @@ export function lot(city: City, x: number, z: number) {
   const [kind, n, grove, ground] = city[key(x, z)],
     m = new Model(),
     r = random(x, z)
+  if (ground?.link) {
+    const { x: u, z: v, angle, length } = ground.link
+    const arches = Math.ceil(length / 1.45)
+    m.local(u - x, 0, v - z, angle, () => {
+      for (let i = 0; i < arches; i++) {
+        m.local(((i + 0.5) * length) / arches - length / 2, 0, 0, 0, () => {
+          m.frame.scale(new T.Vector3(length / arches, 1, 0.88))
+          m.bridge(1, i % 2 === 0)
+        })
+      }
+    })
+    return m
+  }
   if (ground?.site) {
     const { x: u, z: v, angle } = ground.site
     m.local(u - x, 0.025, v - z, angle, () => {

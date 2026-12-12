@@ -13,7 +13,8 @@ export type Point = [number, number]
 // still use the original three-tree garden.
 export type Grove = { garden: boolean; island?: boolean; points: Point[] }
 type Site = { x: number; z: number; angle: number }
-export type Ground = { rows: number[]; site?: Site }
+type Link = Site & { length: number }
+export type Ground = { rows: number[]; site?: Site; link?: Link }
 export type City = Record<string, [Kind, number, (Grove | null)?, Ground?]>
 export const key = (x: number, z: number) => x + ',' + z
 export function initial() {
@@ -131,7 +132,9 @@ function sculpt(
       const id = key(a, b),
         tile = city[id]
       if (tile ? !tile[3] : !add) continue
-      const rows = tile?.[3]?.rows.slice() ?? Array<number>(resolution).fill(0)
+      const rows = tile?.[3]?.rows.length
+        ? tile[3].rows.slice()
+        : Array<number>(resolution).fill(0)
       let changed = false
       for (let v = 0; v < resolution; v++) {
         const dz = b - 0.5 + (v + 0.5) / resolution - z
@@ -161,6 +164,7 @@ function sculpt(
         continue
       }
       const ground = { ...tile?.[3], rows }
+      delete ground.link
       if (ground.site && tile) {
         const { x: u, z: v } = ground.site
         if (add || Math.hypot(x - u, z - v) > radius + 0.44) {
@@ -180,6 +184,75 @@ function sculpt(
   return next
 }
 
+// Find the narrowest dry-to-dry crossing through the pointer. Extend the
+// deck a little beyond each waterline so both ends rest on the bank.
+export function canalLink(city: City, id: string, [x, z]: Point) {
+  if ((city[id] && city[id][0] !== 'Land') || groundAt(city, x, z)) return
+  let best: Link | undefined
+  for (let i = 0; i < 12; i++) {
+    const [dx, dz] = radial[i]
+    function bank(sign: number) {
+      for (let d = 1 / resolution; d <= 5; d += 1 / resolution) {
+        const u = x + dx * sign * d,
+          v = z + dz * sign * d
+        const tile = city[key(Math.round(u), Math.round(v))]
+        if (!tile) continue
+        if (!tile[3] || tile[0] === 'Bridge') return Infinity
+        // Check the deck width, not just the centerline, at each landing.
+        if (
+          !groundAt(city, u, v) ||
+          !groundAt(city, u + 0.15 * dz, v - 0.15 * dx) ||
+          !groundAt(city, u - 0.15 * dz, v + 0.15 * dx)
+        )
+          continue
+        const landing = d + 0.14
+        const endX = x + dx * sign * landing,
+          endZ = z + dz * sign * landing
+        if (!groundAt(city, endX, endZ)) return Infinity
+        const house = city[key(Math.round(endX), Math.round(endZ))]?.[3]?.site
+        if (house && Math.hypot(house.x - endX, house.z - endZ) < 0.47)
+          return Infinity
+        return landing
+      }
+      return Infinity
+    }
+    const left = bank(-1),
+      right = bank(1),
+      length = left + right
+    if (length > 5.3 || length < 0.6 || length >= (best?.length ?? Infinity))
+      continue
+    best = {
+      x: x + (dx * (right - left)) / 2,
+      z: z + (dz * (right - left)) / 2,
+      length,
+      angle: Math.atan2(-dz, dx),
+    }
+  }
+  return best
+}
+function removeLink(city: City, id: string) {
+  const rows = city[id][3]!.rows
+  const next = { ...city }
+  if (rows.some(Boolean)) next[id] = ['Land', 1, null, { rows }]
+  else delete next[id]
+  return next
+}
+// A bank may be several lots from the tap that placed the span.
+function trimCrossings(city: City) {
+  for (const [id, tile] of Object.entries(city)) {
+    const span = tile[3]?.link
+    if (!span) continue
+    const dx = (Math.cos(span.angle) * span.length) / 2,
+      dz = (-Math.sin(span.angle) * span.length) / 2
+    if (
+      !groundAt(city, span.x - dx, span.z - dz) ||
+      !groundAt(city, span.x + dx, span.z + dz) ||
+      groundAt(city, span.x, span.z)
+    )
+      city = removeLink(city, id)
+  }
+  return city
+}
 // Bridge tiles store their axis in the second field (1 = east-west, 2 = north-south).
 // A pier on the same axis can serve as the landing of a new span.
 export function crossing(city: City, id: string) {
@@ -192,6 +265,7 @@ export function crossing(city: City, id: string) {
     const shore = (step: number) => {
       for (let d = 1; d <= limit; d++) {
         const tile = city[at(d * step)]
+        if (tile?.[3]) return Infinity
         if (tile) return tile[0] !== 'Bridge' || tile[1] === axis ? d : Infinity
       }
       return Infinity
@@ -207,12 +281,21 @@ export function crossing(city: City, id: string) {
 export function edit(city: City, id: string, tool: Kind, point?: Point) {
   const next = { ...city },
     old = city[id]
+  if (old?.[3]?.link) {
+    if (tool === 'Erase' || tool === 'Water') return removeLink(city, id)
+    return
+  }
   if (tool === 'Erase' && old?.[3] && old[0] !== 'Land') {
     next[id] =
       old[1] > 1
         ? [old[0], old[1] - 1, old[2], old[3]]
         : ['Land', 1, null, { rows: old[3].rows }]
   } else if (tool === 'Bridge') {
+    const link = point && canalLink(city, id, point)
+    if (link) {
+      next[id] = ['Bridge', 1, null, { rows: old?.[3]?.rows ?? [], link }]
+      return next
+    }
     const span = crossing(city, id)
     if (!span) return
     for (const cell of span.cells) next[cell] = ['Bridge', span.axis]
@@ -268,7 +351,17 @@ function plant(city: City, x: number, z: number) {
     (tile && tile[0] !== 'Land' && tile[0] !== 'Trees' && tile[0] !== 'Square')
   )
     return
-  if (tile?.[3] && !groundAt(city, x, z)) return
+  if (
+    tile?.[3] &&
+    (!groundAt(city, x, z) ||
+      ![
+        [0.1, 0],
+        [-0.1, 0],
+        [0, 0.1],
+        [0, -0.1],
+      ].every(([dx, dz]) => groundAt(city, x + dx, z + dz)))
+  )
+    return
   // Look across tile edges too, so a stroke crossing a seam stays evenly spaced.
   for (let i = a - 1; i <= a + 1; i++)
     for (let j = b - 1; j <= b + 1; j++) {
@@ -307,21 +400,44 @@ export class Stroke {
   tool: Kind
   radius: number
   draft: City
+  private size: number
   private visited = new Set<string>()
   private lastTree?: Point
   private sequence = 0
   constructor(city: City, tool: Kind, size = 0) {
     this.tool = tool
+    this.size = size
     this.radius = brushRadius(tool, size)
     this.draft = city
   }
   stamp(id: string, [x, z]: Point) {
     if (this.tool === 'Land' || this.tool === 'Water') {
       const old = this.draft[id]
-      this.draft = sculpt(this.draft, x, z, this.radius, this.tool === 'Land')
-      if (this.tool === 'Water' && old && !old[3]) {
-        this.draft = edit(this.draft, id, 'Water') ?? this.draft
+      if (this.tool === 'Water' && old?.[3]?.link) {
+        this.draft = removeLink(this.draft, id)
+        return
       }
+      const before = this.draft
+      this.draft = sculpt(before, x, z, this.radius, this.tool === 'Land')
+      if (this.tool === 'Water' && old && !old[3]) {
+        // Keep the original lot-wide brush for built-up quays.
+        const [a, b] = id.split(',').map(Number)
+        const radius = brushRadius('Erase', this.size)
+        const range = Math.floor(radius)
+        for (let i = -range; i <= range; i++)
+          for (let j = -range; j <= range; j++) {
+            const cell = key(a + i, b + j)
+            if (
+              Math.hypot(i, j) > radius ||
+              !this.draft[cell] ||
+              this.draft[cell][3]
+            )
+              continue
+            if (this.draft === before) this.draft = { ...before }
+            delete this.draft[cell]
+          }
+      }
+      if (this.draft !== before) this.draft = trimCrossings(this.draft)
       return
     }
     if (this.tool === 'Trees') {
@@ -377,7 +493,10 @@ export class Stroke {
         const cell = key(a + dx, b + dz)
         if (this.visited.has(cell)) continue
         this.visited.add(cell)
+        const prior = this.draft[cell]
         this.draft = edit(this.draft, cell, this.tool, [x, z]) ?? this.draft
+        if (prior?.[3] && !this.draft[cell])
+          this.draft = trimCrossings(this.draft)
       }
   }
 }
