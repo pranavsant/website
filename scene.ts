@@ -1,5 +1,13 @@
+import {
+  addSea,
+  alignReflection,
+  seaLight,
+  updateSea,
+  updateShore,
+  water,
+} from './sea'
 import * as T from 'three'
-import { boat, lot, Model, random } from './models'
+import { boat, lot, Model } from './models'
 import { type City, key } from './city'
 
 export const renderer = new T.WebGLRenderer({
@@ -34,38 +42,7 @@ const mat = new T.MeshStandardMaterial({
   vertexColors: true,
   side: T.DoubleSide,
 })
-const shore = document.createElement('canvas')
-shore.width = shore.height = 1024
-const ctx = shore.getContext('2d')!,
-  texture = new T.CanvasTexture(shore)
-const sea = new T.ShaderMaterial({
-  uniforms: { shore: { value: texture }, night: { value: 0 } },
-  vertexShader: `varying vec2 pos; varying float screen;
- void main(){
- pos=position.xz;
- gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
- screen=gl_Position.y;
- }`,
-  fragmentShader: `varying vec2 pos; varying float screen; uniform sampler2D shore;uniform float night;
- void main(){
- float f=texture2D(shore,pos*vec2(1.,-1.)/32.+.5).a;
- vec3 water=mix(vec3(.49,.79,.83),vec3(.95,.97,.93),smoothstep(-1.2,1.05,screen));
- water=mix(water,vec3(.24,.78,.73),smoothstep(.01,.36,f));
- water=mix(water,vec3(.86,1.,.95),smoothstep(.31,.44,f));
- water=mix(water,vec3(.05,.17,.28)+vec3(.1,.14,.18)*(screen*.5+.5)+vec3(.01,.2,.17)*f,night);
- gl_FragColor=vec4(water,1.);
- }`,
-})
-const plane = new T.PlaneGeometry(200, 200).rotateX(-Math.PI / 2)
-const water = new T.Mesh(plane, sea),
-  shade = new T.Mesh(
-    plane,
-    new T.ShadowMaterial({ opacity: 0.17, color: 0x145c62 }),
-  )
-water.position.y = -0.2
-shade.position.y = -0.199
-shade.receiveShadow = true
-scene.add(water, shade)
+addSea(scene)
 const lots = new Map<string, T.Mesh>(),
   fleet: T.Mesh[] = []
 const ring = new T.Mesh(
@@ -80,29 +57,6 @@ const ring = new T.Mesh(
 ring.renderOrder = 5
 scene.add(ring)
 ring.visible = false
-const r = random(8, 6),
-  ripples = new Model()
-for (let i = 0; i < 1650; i++) {
-  const x = r() * 32 - 16,
-    z = r() * 32 - 16
-  ripples.box(
-    '#ffffff',
-    x,
-    0,
-    z,
-    0.06 + r() ** 3 * 0.38,
-    0.004,
-    0.012 + r() * 0.029,
-    0,
-    0.52,
-  )
-}
-const foam = ripples.mesh(
-  new T.MeshBasicMaterial({ transparent: true, opacity: 0.56 }),
-)
-foam.position.y = -0.19
-foam.castShadow = false
-scene.add(foam)
 for (let i = 0; i < 4; i++) {
   const ship = boat().mesh(mat)
   scene.add(ship)
@@ -133,6 +87,7 @@ function camera() {
   cam.lookAt(target)
   cam.updateProjectionMatrix()
   cam.updateMatrixWorld()
+  alignReflection(cam, target)
 }
 export function resize() {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
@@ -171,11 +126,9 @@ export function draw(next: City, changed?: string) {
     m.geometry.dispose()
     lots.delete(id)
   }
-  ctx.clearRect(0, 0, 1024, 1024)
-  ctx.fillStyle = 'white'
+  updateShore(city)
   for (const id of Object.keys(city)) {
     const [x, z] = id.split(',').map(Number)
-    ctx.fillRect(496 + x * 32, 496 + z * 32, 32, 32)
     if (lots.has(id)) continue
     const m = lot(city, x, z).mesh(mat)
     m.position.set(x, 0, z)
@@ -184,12 +137,6 @@ export function draw(next: City, changed?: string) {
     scene.add(m)
     lots.set(id, m)
   }
-  ctx.filter = 'blur(13px)'
-  ctx.globalAlpha = 0.8
-  ctx.drawImage(shore, 0, 0)
-  ctx.filter = 'none'
-  ctx.globalAlpha = 1
-  texture.needsUpdate = true
   renderer.shadowMap.needsUpdate = true
   ring.visible = false
 }
@@ -226,7 +173,7 @@ const positions = [
   [-2.05, 4.45, 0.48],
 ]
 mat.onBeforeCompile = (shader) => {
-  shader.uniforms.night = sea.uniforms.night
+  shader.uniforms.night = seaLight
   shader.vertexShader =
     'attribute float lamp; varying float lit;\n' +
     shader.vertexShader.replace(
@@ -287,7 +234,7 @@ function frame(now: number) {
   if (!active && now - last < 32) return
   last = now
   const t = reduced.matches ? 0 : now * 0.001
-  const u = sea.uniforms.night
+  const u = seaLight
   u.value += (night - u.value) * (reduced.matches ? 1 : 0.13)
   sun.intensity = 3.15 - u.value * 2.5
   sky.intensity = 1.96 - u.value * 1.32
@@ -297,8 +244,6 @@ function frame(now: number) {
     0.84 - u.value * 0.35,
     0.61 + u.value * 0.39,
   )
-  foam.material.opacity = 0.51 + 0.075 * Math.sin(t * 1.8) - 0.33 * u.value
-  foam.position.x = 0.095 * Math.sin(t * 0.8)
   for (const m of lots.values())
     if (m.userData.start) {
       const p = Math.min(1, (now - m.userData.start) / 360)
@@ -309,13 +254,13 @@ function frame(now: number) {
   fleet.forEach((m, i) => {
     const [x, z, s] = positions[i]
     m.position.set(
-      x + 0.18 * Math.sin(t * 0.26 + i),
+      x + 0.085 * Math.sin(t * 0.26 + i),
       -0.163 + 0.014 * Math.sin(t * 1.9 + i),
       z,
     )
     m.scale.setScalar(s)
     m.rotation.set(0.052 * Math.sin(t * 2 + i), 0.38 + i * 0.21, 0)
-    m.visible = !city[key(Math.round(m.position.x), Math.round(z))]
+    m.visible = !city[key(Math.round(x), Math.round(z))]
   })
   gulls.forEach((g, i) => {
     g.rotation.set(
@@ -326,6 +271,7 @@ function frame(now: number) {
     g.position.x =
       [-2.8, 1.8, 2.2, -3.25][i] + 0.53 * Math.sin(t * 0.32 + i * 0.2)
   })
+  updateSea(renderer, scene, t, active)
   renderer.render(scene, cam)
 }
 requestAnimationFrame(frame)
