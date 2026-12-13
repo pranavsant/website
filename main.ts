@@ -201,7 +201,12 @@ function modal(title: string, copy: string) {
   dialog.showModal()
 }
 $('about').onclick = () =>
-  modal('Hi, I’m Pranav.', `<p>I study EECS at UC Berkeley.</p>`)
+  modal(
+    'Hi, I’m Pranav.',
+    `<p>I study EECS at UC Berkeley.</p>
+    <p>I turned campus into a little island where you can build your own city.</p>
+    <a href="https://github.com/pranavsant" target="_blank" rel="noopener noreferrer">Find me on GitHub <span aria-hidden="true">↗</span></a>`,
+  )
 $('help').onclick = () =>
   modal(
     'Build your coast',
