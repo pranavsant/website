@@ -46,7 +46,7 @@ h1,
 h2 {
   margin: 0;
   font:
-    400 clamp(48px, 4.9vw, 84px)/1.09 'DM Serif Display',
+    500 clamp(48px, 4.9vw, 84px)/1.09 'Roboto Slab Variable',
     Georgia,
     serif;
   letter-spacing: -0.04em;
@@ -226,7 +226,7 @@ article p {
   font-size: 16px;
 }
 h2 {
-  font-size: 36px;
+  font-size: clamp(26px, 8vw, 34px);
 }
 #close {
   position: absolute;
