@@ -1,3 +1,4 @@
+import { walkers, type Pose } from './walks'
 import * as T from 'three'
 import { boat, Model } from './models'
 import { routes, circuit, sailingCourse, type Route } from './routes'
@@ -181,6 +182,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     item.traverse((m) => (m.castShadow = false))
   scene.add(crowd, smoke, drops, shadows, ...fleet, ...gulls, ...traffic)
 
+  const people = walkers()
   let streets: Route[] = []
   let sail = sailingCourse({})
   let sources: T.Mesh[] = []
@@ -191,6 +193,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     docks: { x: number; z: number }[],
   ) {
     lastTime = -1
+    people.layout(city)
     streets = routes(city)
     sail = sailingCourse(city, docks)
     sources = [...lots.values()].filter(
@@ -199,18 +202,16 @@ export function createLife(scene: T.Scene, mat: T.Material) {
   }
   const parent = new T.Matrix4()
   function person(
-    id: number,
+    { id, x, y, z, angle, stride, sit, chat, size }: Pose,
     t: number,
-    x: number,
-    y: number,
-    z: number,
-    angle: number,
   ) {
-    const stride = Math.sin(t * 9 + id * 1.32)
     const coat = coats[id % coats.length],
       skin = faces[id % faces.length]
-    parent.makeRotationY(angle).setPosition(x, y + 0.009 * stride * stride, z)
-    shadows.put(ink, x, y + 0.004, z, 0.139, 1, 0.115)
+    parent
+      .makeRotationY(angle + 0.1 * chat * Math.sin(2 * t + id))
+      .scale(new T.Vector3(size, size, size))
+      .setPosition(x, y + 0.012 * sit + 0.009 * stride * stride, z)
+    shadows.put(ink, x, y + 0.004, z, 0.139 * size, 1, 0.115 * size)
     crowd.put(coat, 0, 0.129, 0, 0.081, 0.099, 0.06, parent)
     crowd.put(skin, 0, 0.209, 0, 0.074, 0.072, 0.07, parent)
     crowd.put(hair[id % 3], 0, 0.242, -0.006, 0.081, 0.037, 0.08, parent)
@@ -219,13 +220,26 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     if (id % 2) crowd.put(ink, 0, 0.13, -0.038, 0.063, 0.077, 0.035, parent)
     for (const side of [-1, 1]) {
       const swing = side * stride
+      const wave = side > 0 ? chat * (0.7 + 0.39 * Math.sin(4 * t + id)) : 0
+      if (sit > 0) {
+        crowd.put(
+          ink,
+          side * 0.023,
+          0.083,
+          0.035 * sit,
+          0.032,
+          0.035,
+          0.074 * sit,
+          parent,
+        )
+      }
       crowd.put(
         ink,
         side * 0.023,
         0.045,
-        swing * 0.019,
+        swing * 0.019 + 0.07 * sit,
         0.032,
-        0.09,
+        0.09 - 0.018 * sit,
         0.035,
         parent,
         -swing * 0.48,
@@ -234,18 +248,18 @@ export function createLife(scene: T.Scene, mat: T.Material) {
         coat,
         side * 0.051,
         0.139,
-        -swing * 0.018,
+        -swing * 0.018 + 0.032 * Math.sin(wave),
         0.025,
         0.075,
         0.031,
         parent,
-        swing * 0.51,
+        swing * 0.51 - wave,
       )
       crowd.put(
         skin,
         side * 0.051,
-        0.095,
-        -swing * 0.039,
+        0.16 - 0.065 * Math.cos(wave),
+        -swing * 0.039 + 0.07 * Math.sin(wave),
         0.024,
         0.028,
         0.023,
@@ -253,37 +267,20 @@ export function createLife(scene: T.Scene, mat: T.Material) {
       )
     }
   }
-  function commute(t: number) {
-    let id = 0,
-      car = 0
-    for (const { kind, x, z, length, vertical } of streets) {
-      const road = kind === 'road',
-        bridge = kind === 'bridge'
-      const r = bridge ? 0.062 : road ? 0.041 : 0.077
-      const straight = length - 0.5
-      // Leave room for every limb even on maps filled with bridges.
-      const count = Math.min(90 - id, Math.ceil(length * (road ? 1 : 1.45)))
-      for (let i = 0; i < count; i++) {
-        const phase = (i + 0.14 + (id % 3) * 0.04) / count
-        const pos = circuit(
-          t * 0.239 + phase * 2 * (straight + Math.PI * r),
-          straight,
-          r,
-        )
-        const u = pos.along - 0.25,
-          v = pos.side - (road ? 0.421 : 0)
-        const local = u - Math.round(u)
-        const y = bridge ? 0.166 - 0.43 * local * local : 0.019
-        person(
-          id++,
-          t,
-          x + (vertical ? -v : u),
-          y,
-          z + (vertical ? u : v),
-          pos.heading - (vertical ? Math.PI / 2 : 0),
-        )
-      }
-      if (!road) continue
+  let clock: number | undefined
+  function commute(t: number, activity: number) {
+    // Start with a campus already in use. Advance only while world time runs.
+    let dt = clock === undefined ? 36 : Math.min(1, Math.max(0, t - clock))
+    clock = t
+    while (dt > 0) {
+      const step = Math.min(0.1, dt)
+      people.advance(step, activity)
+      dt -= step
+    }
+    for (const pose of people.poses()) person(pose, t)
+    let car = 0
+    for (const { kind, x, z, length } of streets) {
+      if (kind !== 'road') continue
       const n = Math.min(length, traffic.length - car)
       for (let i = 0; i < n; i++) {
         const m = traffic[car++]
@@ -343,11 +340,11 @@ export function createLife(scene: T.Scene, mat: T.Material) {
       }
     }
   }
-  function tick(t: number) {
+  function tick(t: number, activity: number) {
     if (t === lastTime) return
     lastTime = t
     for (const batch of [crowd, smoke, drops, shadows]) batch.count = 0
-    commute(t)
+    commute(t, activity)
     particles(t)
 
     fleet.forEach((m, i) => {

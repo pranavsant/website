@@ -444,3 +444,40 @@ test('boat paths leave room for the pier beyond the last occupied lot', () => {
     assert.ok(Math.hypot(x - dock.x, z - dock.z) > 0.9)
   }
 })
+
+import { footpaths, walkers } from './walks.ts'
+test('walks follow connected paths, stop at destinations and finish indoors', () => {
+  const campus = initial()
+  const graph = footpaths(campus)
+  assert.ok(graph.get('1,2').links.includes(graph.get('2,2')))
+  assert.ok(!footpaths(edit(campus, '1,2', 'House')).has('1,2'))
+  const crowd = walkers()
+  crowd.layout(campus)
+  let last = new Map(),
+    sat = false,
+    chatted = false,
+    crossed = false
+  for (let i = 0; i < 3600; i++) {
+    crowd.advance(0.1, i < 2700 ? 1 : 0.2)
+    const current = new Map(crowd.poses().map((p) => [p.id, p]))
+    for (const [id, p] of current) {
+      const old = last.get(id)
+      if (old) assert.ok(Math.hypot(p.x - old.x, p.z - old.z) < 0.08)
+      if (p.sit > 0.95) sat = true
+      if (p.chat > 0.95) chatted = true
+      if (p.z > 4) crossed = true
+    }
+    for (const [id, p] of last) {
+      if (!current.has(id))
+        assert.ok(
+          [...graph.values()].some(
+            (n) =>
+              n.type === 'door' && Math.hypot(n.p.x - p.x, n.p.y - p.z) < 0.02,
+          ),
+        )
+    }
+    last = current
+  }
+  assert.ok(sat && chatted && crossed)
+  assert.ok(last.size <= 6)
+})

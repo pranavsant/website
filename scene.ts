@@ -504,7 +504,7 @@ function frame(now: number) {
       if (p === 1) delete m.userData.start
       renderer.shadowMap.needsUpdate = true
     }
-  life.tick(t)
+  life.tick(t, 1 - 0.43 * sunsetLight.value - 0.8 * seaLight.value)
   updateSea(
     renderer,
     scene,

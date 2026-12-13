@@ -729,6 +729,27 @@ export function lot(city: City, x: number, z: number) {
   }
   if (park) {
     if (grove?.garden === false) return m
+    if (
+      !grove &&
+      city[key(x - 1, z)]?.[0] === 'Walk' &&
+      city[key(x + 1, z)]?.[0] === 'Bridge'
+    ) {
+      m.box(cream, 0, 0.003, 0, 1, 0.02, 0.29)
+      for (const side of [-1, 1]) {
+        m.tree(side * 0.21, side * 0.337, side < 0 ? 0.83 : 0.54, true, r)
+        m.add(
+          ball,
+          greens[1],
+          -side * 0.22,
+          0.091,
+          side * 0.36,
+          0.36,
+          0.22,
+          0.27,
+        )
+      }
+      return m
+    }
     m.tree(-0.19, -0.14, 0.78 + r() * 0.6, true, r)
     m.tree(0.18, 0.1, 0.59 + r() * 0.52, r() > 0.6, r)
     m.tree(-0.21, 0.23, 0.41 + r() * 0.29, false, r)
