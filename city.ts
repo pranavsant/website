@@ -357,6 +357,7 @@ export function crossing(city: City, id: string) {
   return best
 }
 
+const houseLevels = 7
 export function edit(city: City, id: string, tool: Kind, point?: Point) {
   const next = { ...city },
     old = city[id]
@@ -391,8 +392,12 @@ export function edit(city: City, id: string, tool: Kind, point?: Point) {
     else if (old[1] > 1) next[id] = [old[0], old[1] - 1]
     else next[id] = ['Square', 1]
   } else {
-    const height = old?.[0] === tool ? old[1] + 1 : 1
-    if (height > (tool === 'Trees' ? 1 : tool === 'Tower' ? 4 : 7)) return
+    let height = old?.[0] === tool ? old[1] + 1 : 1
+    if (tool === 'House' && height > houseLevels) height = 1
+    else if (
+      height > (tool === 'Trees' ? 1 : tool === 'Tower' ? 4 : houseLevels)
+    )
+      return
     if (old?.[3] && (tool === 'House' || tool === 'Tower')) {
       const site =
         old[3].site ??
@@ -573,6 +578,13 @@ export class Stroke {
         if (this.visited.has(cell)) continue
         this.visited.add(cell)
         const prior = this.draft[cell]
+        // A long brush pass should never flatten a finished house.
+        if (
+          this.tool === 'House' &&
+          prior?.[0] === 'House' &&
+          prior[1] === houseLevels
+        )
+          continue
         this.draft = edit(this.draft, cell, this.tool, [x, z]) ?? this.draft
         if (prior?.[3] && !this.draft[cell])
           this.draft = trimCrossings(this.draft)

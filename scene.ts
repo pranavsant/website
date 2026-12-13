@@ -195,6 +195,7 @@ export function resize() {
 resize()
 window.addEventListener('resize', resize)
 export function rotate(dx: number, dy: number) {
+  dismissLevel()
   returning = undefined
   angle -= dx * 0.007
   pitch = T.MathUtils.clamp(pitch + dy * 0.005, 0.24, 1.34)
@@ -208,6 +209,7 @@ export function magnify(f: number) {
   camera()
 }
 export function home() {
+  dismissLevel()
   motion = undefined
   if (
     reduced.matches ||
@@ -245,6 +247,7 @@ export function draw(next: City, changed?: string, preview = false) {
     return
   }
   // Rebuild only edited lots and neighbors whose exposed edges changed.
+  dismissLevel()
   const old = city
   city = next
   const ids = Object.keys({ ...old, ...city })
@@ -298,8 +301,16 @@ export function draw(next: City, changed?: string, preview = false) {
       (changed === id || !old[id]) &&
       !(old[id]?.[0] === 'Trees' && city[id][0] === 'Trees') &&
       !reduced.matches
-    )
+    ) {
       m.userData.start = world.time
+      if (old[id]?.[0] === 'House' && city[id][0] === 'House') {
+        // Grow from the previous roofline, with a small settling motion on wrap.
+        m.userData.fromScale = Math.min(
+          1.22,
+          (old[id][1] + 0.75) / (city[id][1] + 0.75),
+        )
+      }
+    }
     scene.add(m)
     lots.set(id, m)
   }
@@ -307,6 +318,45 @@ export function draw(next: City, changed?: string, preview = false) {
   viewChanged = true
   renderer.shadowMap.needsUpdate = true
   hide()
+}
+// One short-lived label follows the roof through growth and automatic framing.
+let level:
+  | { mesh: T.Mesh; label: HTMLElement; anchor: T.Vector3; timer: number }
+  | undefined
+function dismissLevel() {
+  if (!level) return
+  clearTimeout(level.timer)
+  level.label.classList.remove('visible')
+  level = undefined
+}
+export function showLevel(id: string) {
+  const mesh = lots.get(id)
+  if (!mesh) return
+  dismissLevel()
+  const site = city[id][3]?.site ?? mesh.position
+  mesh.geometry.computeBoundingBox()
+  const anchor = new T.Vector3(site.x, mesh.geometry.boundingBox!.max.y, site.z)
+  const label = document.getElementById('level')!
+  label.textContent = 'Level ' + city[id][1]
+  level = { mesh, label, anchor, timer: window.setTimeout(dismissLevel, 1350) }
+  positionLevel()
+  label.classList.add('visible')
+}
+function positionLevel() {
+  if (!level) return
+  const { mesh, label, anchor } = level
+  const p = anchor.clone()
+  p.y *= mesh.scale.y
+  p.project(cam)
+  const x = ((1 + p.x) * innerWidth) / 2
+  const y = ((1 - p.y) * innerHeight) / 2
+  const gap = (innerHeight / span) * 0.48 + 6
+  const width = label.offsetWidth
+  const left = x + gap + width < innerWidth - 8 ? x + gap : x - gap - width
+  label.style.left =
+    Math.round(T.MathUtils.clamp(left, 8, innerWidth - width - 8)) + 'px'
+  label.style.top =
+    Math.round(T.MathUtils.clamp(y - 12, 8, innerHeight - 32)) + 'px'
 }
 const ray = new T.Raycaster()
 const plane = new T.Plane(new T.Vector3(0, 1, 0), 0)
@@ -539,10 +589,11 @@ function frame(now: number) {
   for (const m of lots.values())
     if (m.userData.start !== undefined) {
       const p = Math.min(1, (world.time - m.userData.start) / 360)
-      m.scale.y = pop(p)
+      m.scale.y = T.MathUtils.lerp(m.userData.fromScale ?? 0, 1, pop(p))
       if (p === 1) delete m.userData.start
       renderer.shadowMap.needsUpdate = true
     }
+  positionLevel()
   life.tick(t, 1 - 0.43 * sunsetLight.value - 0.8 * seaLight.value)
   updateSea(
     renderer,

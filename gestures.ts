@@ -1,7 +1,8 @@
 import { world } from './motion'
-import { Stroke, type City, type Kind, type Point } from './city'
+import { edit, Stroke, type City, type Kind, type Point } from './city'
 import {
   draw,
+  showLevel,
   pick,
   beginPicking,
   endPicking,
@@ -121,10 +122,21 @@ export function attachGestures(
     const tap = mode === 'waiting' || !moved(to)
     if (mode === 'waiting') trace(start)
     else if (!tap) trace(to)
-    const { draft, tool } = stroke
+    const { tool } = stroke
+    let draft = stroke.draft
+    const singleHouse = tap && tool === 'House' && lastHit
+    // Only a deliberate tap can wrap from the tallest house to one floor.
+    if (
+      singleHouse &&
+      draft === settings().city &&
+      draft[singleHouse]?.[0] === 'House'
+    )
+      draft = edit(draft, singleHouse, 'House') ?? draft
     release()
-    if (draft !== settings().city) commit(draft, lastHit)
-    else if (tap)
+    if (draft !== settings().city) {
+      commit(draft, lastHit)
+      if (singleHouse) showLevel(singleHouse)
+    } else if (tap)
       toast(
         !lastHit
           ? 'Build closer to the island'

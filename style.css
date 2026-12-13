@@ -621,3 +621,28 @@ canvas {
     opacity: 0;
   }
 }
+
+#level {
+  position: fixed;
+  pointer-events: none;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 4px 9px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px #17354422;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 180ms ease,
+    visibility 0s 180ms;
+}
+#level.visible {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}

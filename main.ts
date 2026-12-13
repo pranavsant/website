@@ -35,6 +35,7 @@ document.body.insertAdjacentHTML(
 ${button('sound', 'Turn sound on', 'volume-x')}
 ${button('help', 'How to play', 'circle-help')}
 </nav>
+<div id="level" role="status"></div>
 <div id="hold" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="17" pathLength="1"/></svg></div>
 <div id="brush" class="panel" role="group" aria-label="Brush size" hidden>
 <span>Brush size</span>
@@ -211,7 +212,7 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. Tap a roof to dig under it, or hold and drag to cut a canal through town. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
+    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor. Houses cycle back to level 1 after level 7.</p><p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. Tap a roof to dig under it, or hold and drag to cut a canal through town. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {

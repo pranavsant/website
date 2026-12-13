@@ -40,6 +40,25 @@ test('a stroke can revisit a cell without stacking or erasing twice', () => {
   for (let i = 0; i < 10; i++) build.stamp('1,1', [1, 1])
   assert.deepEqual(build.draft['1,1'], ['House', 1])
 })
+test('house taps wrap after seven floors but painting preserves completed houses', () => {
+  let city = {}
+  for (let height = 1; height <= 7; height++) {
+    city = edit(city, '0,0', 'House')
+    assert.deepEqual(city['0,0'], ['House', height])
+  }
+  const paint = new Stroke(city, 'House')
+  paint.stamp('0,0', [0, 0])
+  paint.stamp('1,0', [1, 0])
+  assert.deepEqual(paint.draft, { '0,0': ['House', 7], '1,0': ['House', 1] })
+  assert.deepEqual(edit(city, '0,0', 'House')['0,0'], ['House', 1])
+  assert.deepEqual(city['0,0'], ['House', 7])
+  const land = new Stroke({}, 'Land', 2)
+  land.stamp('0,0', [0, 0])
+  const single = edit(land.draft, '0,0', 'House', [0.18, 0.09])
+  let built = single
+  for (let i = 0; i < 7; i++) built = edit(built, '0,0', 'House')
+  assert.deepEqual(built, single)
+})
 test('freehand tree locations survive saving, space across borders and respect buildings', () => {
   const city = { '2,0': ['House', 2] }
   const s = new Stroke(city, 'Trees')
