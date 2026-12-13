@@ -1,3 +1,4 @@
+import { world } from './motion'
 import { DetailBatch, type Detail } from './details'
 import * as T from 'three'
 import { waterfront, previewWaterfront } from './waterfront'
@@ -112,7 +113,7 @@ function dressBanks(
         )
     }
   }
-  const now = performance.now()
+  const now = world.time
   for (const boxes of [false, true]) {
     for (const { x, z, angle, k, quay, rocky, dock, sheltered } of coast) {
       const rand = random(Math.round(x * 53), Math.round(z * 53))

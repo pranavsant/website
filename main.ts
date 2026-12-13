@@ -1,3 +1,4 @@
+import { chime, toggleSound } from './sound'
 import {
   createIcons,
   Undo2,
@@ -88,9 +89,7 @@ canvas.setAttribute(
 const storage = 'pranav.coast.v1'
 let city = initial(),
   tool: Kind | 'Hand' = 'House',
-  phase = 0,
-  sound = false,
-  audio: AudioContext | undefined
+  phase = 0
 let timer = 0
 function toast(message: string) {
   $('toast').textContent = message
@@ -129,18 +128,6 @@ function commit(next: City, id?: string) {
   if (past.length > 100) past.shift()
   future.length = 0
   apply(next, id)
-}
-function chime(n = 0) {
-  if (!sound || !audio) return
-  const o = audio.createOscillator(),
-    g = audio.createGain(),
-    t = audio.currentTime
-  o.frequency.value = [392, 523, 659, 784, 880][n % 5]
-  g.gain.setValueAtTime(0.075, t)
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36)
-  o.connect(g).connect(audio.destination)
-  o.start()
-  o.stop(t + 0.4)
 }
 undo.onclick = () => {
   clearGesture()
@@ -189,12 +176,7 @@ $('light').onclick = () => {
   )
 }
 $('sound').onclick = () => {
-  sound = !sound
-  if (sound) {
-    audio ??= new AudioContext()
-    audio.resume()
-    chime()
-  }
+  const sound = toggleSound()
   toggle(
     'sound',
     sound ? 'Mute sound' : 'Turn sound on',
@@ -226,7 +208,7 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. Tap a roof to dig under it, or hold and drag to cut a canal through town. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
+    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor.</p><p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. Tap a roof to dig under it, or hold and drag to cut a canal through town. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {

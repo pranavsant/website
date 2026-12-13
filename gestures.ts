@@ -1,3 +1,5 @@
+import { world } from './motion'
+import { pauseSound } from './sound'
 import { Stroke, type City, type Kind, type Point } from './city'
 import {
   draw,
@@ -34,6 +36,14 @@ export function attachGestures(
   let rendered: City | undefined
   let lastHit: string | undefined
 
+  function setMode(next: Mode) {
+    mode = next
+    const paused = mode === 'rotate' || mode === 'multi'
+    if (world.paused !== paused) {
+      world.setPaused(paused, performance.now())
+      pauseSound(paused)
+    }
+  }
   function stopHold() {
     window.clearTimeout(holdTimer)
     indicator.className = ''
@@ -52,7 +62,7 @@ export function attachGestures(
   function clear() {
     cancel()
     pointers.clear()
-    mode = 'idle'
+    setMode('idle')
     space = false
     canvas.style.cursor = ''
   }
@@ -103,7 +113,7 @@ export function attachGestures(
     indicator.className = touch ? 'waiting touch' : 'waiting'
     holdTimer = window.setTimeout(() => {
       if (mode !== 'waiting') return
-      mode = 'painting'
+      setMode('painting')
       indicator.classList.replace('waiting', 'ready')
       trace(start)
       preview()
@@ -147,7 +157,7 @@ export function attachGestures(
   // middle of a camera drag cannot arm a paint stroke.
   function beginRotation(to: Point) {
     release()
-    mode = 'rotate'
+    setMode('rotate')
     canvas.style.cursor = 'grabbing'
     turn(start, to)
   }
@@ -159,16 +169,16 @@ export function attachGestures(
     hide()
     if (pointers.size > 1) {
       cancel()
-      mode = 'multi'
+      setMode('multi')
       return
     }
     const config = settings()
     if (e.button === 2 || space || config.tool === 'Hand') {
-      mode = 'rotate'
+      setMode('rotate')
       canvas.style.cursor = 'grabbing'
       return
     }
-    mode = 'waiting'
+    setMode('waiting')
     size = config.size
     slop = e.pointerType === 'touch' ? 10 : 5
     start = last = [e.clientX, e.clientY]
@@ -215,8 +225,9 @@ export function attachGestures(
     const to: Point = [e.clientX, e.clientY]
     if (mode === 'waiting' && moved(to)) beginRotation(to)
     else if (mode === 'waiting' || mode === 'painting') finish(to)
+    if (mode === 'multi' && pointers.size === 1) setMode('rotate')
     if (!pointers.size) {
-      mode = 'idle'
+      setMode('idle')
       canvas.style.cursor = space ? 'grab' : ''
     }
   }

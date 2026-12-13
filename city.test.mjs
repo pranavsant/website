@@ -383,3 +383,64 @@ test('reversing an exit resumes from its current scale and reduced motion settle
   batch.updateLayout([], false, 107)
   assert.equal(batch.children.length, 0)
 })
+
+import { WorldClock } from './motion.ts'
+import { routes, circuit, sailingCourse } from './routes.ts'
+
+test('a rotation preserves the last frame and discards the whole hold interval', () => {
+  const clock = new WorldClock()
+  clock.tick(123)
+  clock.setPaused(true, 130)
+  clock.tick(290)
+  clock.setPaused(true, 370)
+  clock.tick(5000)
+  assert.equal(clock.time, 123)
+  clock.setPaused(false, 10000)
+  // An already-queued animation frame can predate pointerup.
+  clock.tick(9999)
+  clock.tick(10016)
+  assert.equal(clock.time, 139)
+})
+
+test('the central walk reaches Sproul through the gate, and edits interrupt routes', () => {
+  const city = initial()
+  const walk = routes(city).find((r) => r.vertical && r.x === -1)
+  assert.equal(city['-1,2'][0], 'Gate')
+  assert.equal(city['-1,3'][0], 'Plaza')
+  assert.equal(walk.z + walk.length - 1, 3)
+  const cut = edit(edit(city, '-1,2', 'House'), '-1,4', 'Water')
+  for (const r of routes(cut)) {
+    for (let i = 0; i < r.length; i++) {
+      const x = r.x + (r.vertical ? 0 : i),
+        z = r.z + (r.vertical ? i : 0)
+      assert.ok(cut[x + ',' + z] && cut[x + ',' + z][0] !== 'House')
+    }
+  }
+  const loop = 2 * (3 + Math.PI * 0.15)
+  assert.deepEqual(circuit(0, 3, 0.15), circuit(loop, 3, 0.15))
+})
+
+test('boats clear the starter campus and islands added offshore', () => {
+  const city = edit(initial(), '7,7', 'Tower')
+  const sail = sailingCourse(city)
+  for (let i = 0; i <= 720; i++) {
+    const { x, z, angle } = sail(i / 720)
+    for (const d of [-0.42, 0, 0.42])
+      assert.ok(
+        !city[
+          Math.round(x + d * Math.cos(angle)) +
+            ',' +
+            Math.round(z - d * Math.sin(angle))
+        ],
+      )
+  }
+})
+
+test('boat paths leave room for the pier beyond the last occupied lot', () => {
+  const dock = { x: 0, z: 1.1 }
+  const sail = sailingCourse({ '0,0': ['Land', 1] }, [dock])
+  for (let i = 0; i < 360; i++) {
+    const { x, z } = sail(i / 360)
+    assert.ok(Math.hypot(x - dock.x, z - dock.z) > 0.9)
+  }
+})

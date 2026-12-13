@@ -125,7 +125,8 @@ export function alignReflection(cam: T.OrthographicCamera, target: T.Vector3) {
   mirror.lookAt(target.x, 2 * level - target.y, target.z)
   dirty = true
 }
-let previousLight = -1
+let previousLight = -1,
+  lastReflection = -1
 export function updateSea(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
@@ -133,7 +134,13 @@ export function updateSea(
   active: boolean,
 ) {
   uniforms.time.value = t
-  if (!dirty && !active && Math.abs(seaLight.value - previousLight) < 0.09)
+  // Refresh moving reflections at a lower cadence than the wave shader.
+  if (
+    !dirty &&
+    !active &&
+    Math.abs(t - lastReflection) < 0.125 &&
+    Math.abs(seaLight.value - previousLight) < 0.09
+  )
     return
   water.visible = shade.visible = false
   renderer.setRenderTarget(reflection)
@@ -143,4 +150,5 @@ export function updateSea(
   water.visible = shade.visible = true
   dirty = false
   previousLight = seaLight.value
+  lastReflection = t
 }

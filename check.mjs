@@ -202,14 +202,38 @@ try {
   assert.deepEqual(await read(), savedIsland)
   await click('reset')
   assert.deepEqual(await read(), start)
+  // Compare the actual rendered scene, including the water shader. Returning
+  // to the same view within one drag must reproduce the same instant.
+  const snapshot = async () => {
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    )
+    return page.locator('canvas').evaluate((c) => c.toDataURL())
+  }
+  await click('sound')
+  assert.equal(await page.locator('#sound').getAttribute('title'), 'Mute sound')
   // An immediate drag locks into camera control, even after a long pause.
   await page.keyboard.press('1')
   await page.mouse.move(90, 260)
   await page.mouse.down()
   await page.mouse.move(240, 260)
+  const paused = await snapshot()
   await page.waitForTimeout(320)
+  assert.ok(
+    paused === (await snapshot()),
+    'the scene drifted during a held drag',
+  )
   await page.mouse.move(290, 240)
+  assert.ok(paused !== (await snapshot()), 'the camera must still rotate')
+  await page.mouse.move(240, 260)
+  assert.ok(paused === (await snapshot()), 'the scene advanced while rotating')
   await page.mouse.up()
+  await page.waitForTimeout(280)
+  assert.ok(paused !== (await snapshot()), 'motion did not resume on release')
+  await click('sound')
   assert.deepEqual(await read(), start)
   assert.ok(await page.locator('#center').isVisible())
   await click('center')
@@ -329,7 +353,18 @@ try {
     })
   await touch('touchStart', [90, 240])
   await touch('touchMove', [220, 260])
+  const touched = await snapshot()
+  await page.waitForTimeout(240)
+  assert.ok(
+    touched === (await snapshot()),
+    'touch rotation should freeze motion',
+  )
   await touch('touchEnd')
+  await page.waitForTimeout(240)
+  assert.ok(
+    touched !== (await snapshot()),
+    'touch release should resume motion',
+  )
   assert.deepEqual(await read(), start)
   assert.ok(await page.locator('#center').isVisible())
   await click('center')

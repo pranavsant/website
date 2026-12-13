@@ -1,3 +1,5 @@
+import { createLife } from './life'
+import { world } from './motion'
 import { pop } from './details'
 import { bounds, framing, type Extent } from './framing'
 import {
@@ -17,10 +19,9 @@ import {
   water,
 } from './sea'
 import * as T from 'three'
-import { boat, lot, Model } from './models'
+import { lot } from './models'
 import {
   buildingSite,
-  groundAt,
   withTreeBanks,
   type City,
   key,
@@ -65,8 +66,8 @@ const mat = new T.MeshStandardMaterial({
 })
 addSea(scene)
 scene.add(terrain, decoration)
-const lots = new Map<string, T.Mesh>(),
-  fleet: T.Mesh[] = []
+const lots = new Map<string, T.Mesh>()
+const life = createLife(scene, mat)
 const ring = new T.Mesh(
   new T.RingGeometry(0.69, 0.728, 4).rotateZ(Math.PI / 4).rotateX(-Math.PI / 2),
   new T.MeshBasicMaterial({
@@ -94,11 +95,6 @@ const footprint = Array.from({ length: 8 }, () => {
   scene.add(part)
   return part
 })
-for (let i = 0; i < 4; i++) {
-  const ship = boat().mesh(mat)
-  scene.add(ship)
-  fleet.push(ship)
-}
 let angle = 0.59,
   pitch = 0.515,
   zoom = 1,
@@ -151,7 +147,9 @@ function advanceCamera(now: number) {
   hide()
   camera()
 }
+let viewChanged = true
 function camera() {
+  viewChanged = true
   const aspect = innerWidth / innerHeight
   span = fit.span / zoom
   cam.top = span / 2
@@ -261,10 +259,12 @@ export function draw(next: City, changed?: string, preview = false) {
       !(old[id]?.[0] === 'Trees' && city[id][0] === 'Trees') &&
       !reduced.matches
     )
-      m.userData.start = performance.now()
+      m.userData.start = world.time
     scene.add(m)
     lots.set(id, m)
   }
+  life.layout(city, lots, docks)
+  viewChanged = true
   renderer.shadowMap.needsUpdate = true
   hide()
 }
@@ -347,7 +347,17 @@ export function pick(
   if (tool === 'Water' && onPlane) {
     // A tap can target an elevated roof. Held strokes always trace the
     // ground plane, so passing a tall building cannot kink the canal.
-    const roof = ['House', 'Tower', 'Beacon'].includes(city[id]?.[0])
+    const roof = [
+      'House',
+      'Tower',
+      'Beacon',
+      'Library',
+      'Hall',
+      'SouthHall',
+      'Gate',
+      'Fountain',
+      'Stadium',
+    ].includes(city[id]?.[0])
     const p = roof ? (city[id]?.[3]?.site ?? { x: a, z: b }) : onPlane
     if (show) {
       circle.scale.setScalar(brushRadius(tool, size))
@@ -445,19 +455,18 @@ function updateLight(step: number) {
   }
   return false
 }
-const positions = [
-  [-4.5, 1.52, 0.94],
-  [5.36, 1.48, 0.89],
-  [3.15, -3.32, 0.62],
-  [-2.05, 4.45, 0.48],
-]
+const breeze = { value: 0 }
 mat.onBeforeCompile = (shader) => {
+  shader.uniforms.breeze = breeze
   shader.uniforms.night = windows
   shader.vertexShader =
-    'attribute float lamp; varying float lit;\n' +
+    'uniform float breeze; attribute float wind; attribute float lamp; varying float lit;\n' +
     shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n lit=lamp;',
+      `#include <begin_vertex>
+      lit=lamp;
+      transformed.x += wind*.039*sin(breeze*1.7+modelMatrix[3].x+position.z);
+      transformed.z += wind*.021*cos(breeze*2.+modelMatrix[3].z);`,
     )
   shader.fragmentShader =
     'varying float lit; uniform float night;\n' +
@@ -466,94 +475,34 @@ mat.onBeforeCompile = (shader) => {
       '#include <color_fragment>\n totalEmissiveRadiance+=lit*night*vec3(1.6,.75,.17);',
     )
 }
-const gulls = [
-  [-2.8, 2.18, -2.2],
-  [1.8, 2.8, -2.85],
-  [2.2, 2.56, -2.52],
-  [-3.25, 2.37, -2.5],
-].map(([x, y, z], i) => {
-  const bird = new Model()
-  for (const sign of [-1, 1]) {
-    bird.box(
-      '#fffdfa',
-      sign * 0.079,
-      0.036,
-      0,
-      0.18,
-      0.031,
-      0.074,
-      0,
-      0,
-      sign * 0.46,
-    )
-    bird.box(
-      '#49575b',
-      sign * 0.216,
-      0.058,
-      0,
-      0.13,
-      0.02,
-      0.044,
-      0,
-      0,
-      -sign * 0.22,
-    )
-  }
-  const m = bird.mesh(mat)
-  m.position.set(x, y, z)
-  m.scale.setScalar(0.69 + i * 0.061)
-  m.castShadow = false
-  scene.add(m)
-  return m
-})
-let last = 0
+let last = 0,
+  animating = false
 function frame(now: number) {
   requestAnimationFrame(frame)
-  const moving = animateDetails(now, reduced.matches)
+  if (world.paused && !viewChanged) return
+  if (!viewChanged && !animating && now - last < 32) return
+  viewChanged = false
+  const elapsed = world.tick(now)
+  const moving = animateDetails(world.time, reduced.matches)
   if (moving) renderer.shadowMap.needsUpdate = true
-  const active = moving || [...lots.values()].some((m) => m.userData.start)
-  if (!active && now - last < 32) return
-  advanceCamera(now)
-  const lightChanged = updateLight(
-    reduced.matches ? 1 : 1 - Math.exp(-(now - last) / 210),
-  )
+  const active =
+    moving || [...lots.values()].some((m) => m.userData.start !== undefined)
+  animating = active
+  if (!world.paused) advanceCamera(now)
+  const lightChanged =
+    !world.paused &&
+    updateLight(reduced.matches ? 1 : 1 - Math.exp(-elapsed / 210))
   last = now
-  const t = reduced.matches ? 0 : now * 0.001
+  const t = reduced.matches ? 0 : world.time * 0.001
+  breeze.value = t
   for (const m of lots.values())
-    if (m.userData.start) {
-      const p = Math.min(1, (now - m.userData.start) / 360)
+    if (m.userData.start !== undefined) {
+      const p = Math.min(1, (world.time - m.userData.start) / 360)
       m.scale.y = pop(p)
       if (p === 1) delete m.userData.start
       renderer.shadowMap.needsUpdate = true
     }
-  fleet.forEach((m, i) => {
-    const [x, z, s] = positions[i]
-    m.position.set(
-      x + 0.085 * Math.sin(t * 0.26 + i),
-      -0.163 + 0.014 * Math.sin(t * 1.9 + i),
-      z,
-    )
-    m.scale.setScalar(s)
-    m.rotation.set(0.052 * Math.sin(t * 2 + i), 0.38 + i * 0.21, 0)
-    m.visible = ![-0.4, 0, 0.4].some((u) => {
-      const a = x + u * s * Math.cos(m.rotation.y),
-        b = z - u * s * Math.sin(m.rotation.y)
-      return (
-        docks.some((d) => Math.hypot(a - d.x, b - d.z) < 0.69) ||
-        groundAt(banks, a, b) ||
-        banks[key(Math.round(a), Math.round(b))]?.[0] === 'Bridge'
-      )
-    })
-  })
-  gulls.forEach((g, i) => {
-    g.rotation.set(
-      0.1,
-      0.35 + Math.sin(t * 0.4 + i) * 0.43,
-      0.14 * Math.sin(t * 1.8 + i),
-    )
-    g.position.x =
-      [-2.8, 1.8, 2.2, -3.25][i] + 0.53 * Math.sin(t * 0.32 + i * 0.2)
-  })
+  life.tick(t)
   updateSea(
     renderer,
     scene,
