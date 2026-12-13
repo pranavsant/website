@@ -10,7 +10,7 @@ Use Node.js 22.21 or newer. Run `npm ci`, then `npm run dev`. Vite prints the lo
 
 The Campanile overlooks Doe Library, Sather Gate and Sproul Plaza. Follow the paths to see students walking or watch the shuttle on Bancroft Way. Students visit the fountains and benches, cross to the pier and catch the shuttle. Cars give way at the crossing. Fewer trips start at sunset and at night. The layout compresses the [campus map](https://www.berkeley.edu/map/) to fit the island.
 
-- Rotating freezes the scene, including the waves and the sound. Release the mouse or lift your fingers to continue from that instant. The sound button turns on soft surf and building chimes. The scene respects the device’s reduced motion setting.
+- Rotating freezes the scene, including the waves. Sound keeps playing until you mute it. Release the mouse or lift your fingers to continue from that instant. The sound button turns on soft surf and building chimes. The scene respects the device’s reduced motion setting.
 - Click or tap to build. Drag immediately to rotate. To paint, hold still until the ring fills, then drag. Repeat on a house or tower to add a floor. Undo reverses the whole stroke. Escape cancels one in progress.
 - Paint with Land (8) to form an island, then use Water (4) to cut a canal. New homes on painted terrain find a dry spot, turn toward the water and connect to nearby homes with paved paths. Open coasts grow rocky outcrops and occasional piers. Building near the water adds stone walks and lanterns where the bank is wide enough. On the original island, the quays and attached houses still occupy regular lots.
 - Change brush size for Land, Trees, Water and Erase with the dots above the tools or the bracket keys. Each tool remembers its own size for the session.

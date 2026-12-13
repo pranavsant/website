@@ -1,5 +1,4 @@
 import { world } from './motion'
-import { pauseSound } from './sound'
 import { Stroke, type City, type Kind, type Point } from './city'
 import {
   draw,
@@ -39,10 +38,7 @@ export function attachGestures(
   function setMode(next: Mode) {
     mode = next
     const paused = mode === 'rotate' || mode === 'multi'
-    if (world.paused !== paused) {
-      world.setPaused(paused, performance.now())
-      pauseSound(paused)
-    }
+    world.setPaused(paused, performance.now())
   }
   function stopHold() {
     window.clearTimeout(holdTimer)

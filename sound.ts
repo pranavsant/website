@@ -29,19 +29,16 @@ function ambience(ctx: AudioContext) {
   }
   noise.start()
 }
-export function pauseSound(paused: boolean) {
-  if (!audio) return
-  if (paused || !enabled) void audio.suspend()
-  else void audio.resume()
-}
 export function toggleSound() {
   enabled = !enabled
   if (enabled && !audio) {
     audio = new AudioContext()
     ambience(audio)
   }
-  pauseSound(false)
-  if (enabled) chime()
+  if (enabled) {
+    void audio?.resume()
+    chime()
+  } else void audio?.suspend()
   return enabled
 }
 export function chime(n = 0) {
