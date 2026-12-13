@@ -220,6 +220,55 @@ function banner(m: Model, x: number, z: number) {
   m.box(gold, x + 0.066, 0.398, z, 0.058, 0.058, 0.023, 0, 0, 0.785)
 }
 
+// Paint a single handwritten word across four independently editable lots.
+// Each patch samples its own quadrant of the same mipmapped texture.
+function fieldPaint() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 512
+  const ctx = canvas.getContext('2d')!
+  ctx.translate(241, 233)
+  ctx.rotate(-0.33)
+  ctx.scale(0.89, 1.09)
+  ctx.translate(-225, -135)
+  ctx.lineJoin = ctx.lineCap = 'round'
+  const cal = new Path2D(
+    'M156 102 C232 10 110 10 58 118 C-10 262 107 261 183 164 ' +
+      'M273 135 C254 81 181 147 181 196 C181 240 242 197 279 114 ' +
+      'C221 263 291 226 366 99 C437 -26 338 35 313 160 Q291 276 401 151',
+  )
+  ctx.strokeStyle = '#082855'
+  ctx.lineWidth = 48
+  ctx.stroke(cal)
+  ctx.strokeStyle = '#ffcb28'
+  ctx.lineWidth = 26
+  ctx.stroke(cal)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  return new T.MeshStandardMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+  })
+}
+let paint: T.MeshStandardMaterial | undefined
+const patches = new Map<string, T.PlaneGeometry>()
+export function midfield(x: number, z: number) {
+  const id = key(x, z)
+  let patch = patches.get(id)
+  if (!patch) {
+    patch = new T.PlaneGeometry(0.56, 0.56).rotateX(-Math.PI / 2)
+    const uv = patch.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, (uv.getX(i) + x - 3) / 2, (uv.getY(i) - z) / 2)
+    patch.translate((3.5 - x) * 0.44, 0.035, (-0.5 - z) * 0.44)
+    patches.set(id, patch)
+  }
+  const mark = new T.Mesh(patch, (paint ??= fieldPaint()))
+  mark.receiveShadow = true
+  return mark
+}
+
 // Each quarter of Memorial Stadium belongs to its own editable lot.
 function stadium(m: Model, sx: number, sz: number) {
   m.local(sx * 0.5, 0, sz * 0.5, 0, () => {
@@ -247,15 +296,6 @@ function stadium(m: Model, sx: number, sz: number) {
     }
     m.box(navy, -sx * 0.304, 0.024, -sz * 0.75, 0.608, 0.012, 0.112)
     m.box(marble, -sx * 0.59, 0.029, -sz * 0.35, 0.013, 0.006, 0.7)
-    // Blue and gold block C at midfield.
-    for (let i = 0; i < 8; i++) {
-      const a = ((i + 0.5) * Math.PI) / 16
-      const x = -sx * 0.155 * Math.cos(a),
-        z = -sz * 0.14 * Math.sin(a)
-      if (x > 0.099) continue
-      m.box(navy, x, 0.034 + i * 0.0001, z, 0.092, 0.007, 0.091)
-      m.box(gold, x, 0.041 + i * 0.0001, z, 0.058, 0.005, 0.057)
-    }
     // Goalposts stand just beyond the end zones.
     m.box(gold, -sx * 0.008, 0.119, -sz * 0.8, 0.016, 0.218, 0.019)
     m.box(gold, -sx * 0.069, 0.212, -sz * 0.8, 0.14, 0.018, 0.019)

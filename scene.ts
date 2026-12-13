@@ -1,3 +1,4 @@
+import { midfield } from './campus'
 import { createLife } from './life'
 import { world } from './motion'
 import { pop } from './details'
@@ -250,6 +251,7 @@ export function draw(next: City, changed?: string, preview = false) {
     const [x, z] = id.split(',').map(Number)
     if (lots.has(id) || city[id][0] === 'Land') continue
     const m = lot(banks, x, z).mesh(mat)
+    if (city[id][0] === 'Stadium') m.add(midfield(x, z))
     m.position.set(x, 0, z)
     m.updateMatrixWorld()
     m.name = id
