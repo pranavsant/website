@@ -519,3 +519,43 @@ test('drivers yield, pick up passengers, clear the road under cover and thin out
   for (let i = 0; i < 20; i++) traffic.advance(0.05, 1, false)
   assert.ok(traffic.cars.every((c) => !c.size))
 })
+
+import { flight } from './routes.ts'
+test('sailboats slow alongside the pier and depart without jumping', () => {
+  const city = initial()
+  const sail = sailingCourse(city)
+  const docked = sail.voyage(9, 3)
+  assert.equal(docked.speed, 0)
+  assert.ok(Math.hypot(docked.x + 1, docked.z - 5.187) < 0.001)
+  assert.deepEqual(docked, sail.voyage(11, 3))
+  assert.ok(sail.voyage(14, 3).speed > 0)
+  assert.equal(sailingCourse(edit(city, '-1,5', 'House')).voyage(9, 3).speed, 1)
+  for (let i = 0; i < 4; i++) {
+    let prev = sail.voyage(0, i)
+    for (let j = 1; j < 2600; j++) {
+      const p = sail.voyage(j / 10, i)
+      assert.ok(Math.hypot(p.x - prev.x, p.z - prev.z) < 0.04)
+      prev = p
+    }
+  }
+})
+test('gulls tuck their wings on roofs, take off and skip missing perches', () => {
+  const city = initial()
+  const bird = flight(city, 9, 0)
+  assert.equal(bird.x, 3)
+  assert.equal(bird.z, -2)
+  assert.equal(bird.fold, 1)
+  assert.equal(flight(city, 15, 0).fold, 0)
+  assert.equal(flight(edit(city, '3,-2', 'Water'), 9, 0).fold, 0)
+  for (let i = 0; i < 5; i++) {
+    let prev = flight(city, 0, i),
+      landed = false
+    for (let j = 1; j < 700; j++) {
+      const p = flight(city, j / 10, i)
+      if (p.fold === 1) landed = true
+      assert.ok(Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) < 0.21)
+      prev = p
+    }
+    assert.ok(landed)
+  }
+})

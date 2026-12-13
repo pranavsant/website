@@ -1,5 +1,6 @@
 import type { City } from './city.ts'
-import { sequence, smooth, type Pose } from './walks.ts'
+import { sequence, smooth } from './motion.ts'
+import type { Pose } from './walks.ts'
 
 type Car = {
   id: number

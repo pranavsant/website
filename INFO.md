@@ -8,7 +8,7 @@ Use Node.js 22.21 or newer. Run `npm ci`, then `npm run dev`. Vite prints the lo
 
 ## Play
 
-The Campanile overlooks Doe Library, Sather Gate and Sproul Plaza. Follow the paths to see students walking or watch the shuttle on Bancroft Way. The layout compresses the [campus map](https://www.berkeley.edu/map/) to fit the island.
+The Campanile overlooks Doe Library, Sather Gate and Sproul Plaza. Follow the paths to see students walking or watch the shuttle on Bancroft Way. Students visit the fountains and benches, cross to the pier and catch the shuttle. Cars give way at the crossing. Fewer trips start at sunset and at night. The layout compresses the [campus map](https://www.berkeley.edu/map/) to fit the island.
 
 - Rotating freezes the scene, including the waves and the sound. Release the mouse or lift your fingers to continue from that instant. The sound button turns on soft surf and building chimes. The scene respects the device’s reduced motion setting.
 - Click or tap to build. Drag immediately to rotate. To paint, hold still until the ring fills, then drag. Repeat on a house or tower to add a floor. Undo reverses the whole stroke. Escape cancels one in progress.
@@ -27,6 +27,6 @@ Install the test browser once with `npx playwright install chromium`. With the d
 
 ## Edit the site
 
-The introduction lives in `index.html` and the About text in `main.ts`. The initial map and edit rules are in `city.ts`. Campus landmarks live in `campus.ts`. The scene uses `routes.ts` for walking, driving and sailing paths, `life.ts` for moving models and particles, and `motion.ts` for the shared animation clock. Saved cities take precedence over map changes. Use the reset button to see a new map.
+The introduction lives in `index.html` and the About text in `main.ts`. The initial map and edit rules are in `city.ts`. Campus landmarks live in `campus.ts`. `walks.ts` connects paths to doors and places to rest. `traffic.ts` handles vehicles, pickups and the crosswalk. `routes.ts` plots sailing and flight paths. `life.ts` renders the moving models and particles using the clock in `motion.ts`. Saved cities take precedence over map changes. Use the reset button to see a new map.
 
 `framing.ts` fits the projected skyline and coastline to the viewport. `terrain.ts` combines town lots, tree banks and saved 16×16 masks into a continuous beach and meadow surface. The water shader samples the same shoreline for foam and shallow water. `waterfront.ts` traces this surface to place the coastal details. These are decorative and regenerated from the city on each terrain change. `models.ts` builds one mesh per occupied lot. `gestures.ts` handles mouse, pen and touch strokes. `scene.ts` handles picking, camera, lighting and rebuilding affected neighbors. `sea.ts` renders the reflected view and wave shader. After changing the default scene, run `node check.mjs --fallback` against the dev server to regenerate the static image for browsers without WebGL 2.

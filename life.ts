@@ -2,7 +2,7 @@ import { vehicles } from './traffic'
 import { walkers, type Pose } from './walks'
 import * as T from 'three'
 import { boat, Model } from './models'
-import { sailingCourse } from './routes'
+import { sailingCourse, flight } from './routes'
 import type { City } from './city'
 
 const blue = '#154e8e',
@@ -185,7 +185,8 @@ export function createLife(scene: T.Scene, mat: T.Material) {
 
   const people = walkers()
   const street = vehicles()
-  let sail = sailingCourse({})
+  let island: City = {}
+  let sail = sailingCourse(island)
   let sources: T.Mesh[] = []
   let lastTime = -1
   function layout(
@@ -196,6 +197,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     lastTime = -1
     people.layout(city)
     street.layout(city)
+    island = city
     sail = sailingCourse(city, docks)
     sources = [...lots.values()].filter(
       (m) => m.userData.chimneys.length || m.userData.fountain,
@@ -349,7 +351,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     particles(t)
 
     fleet.forEach((m, i) => {
-      const { x, z, angle } = sail([0.935, 0.296, 0.471, 0.804][i] + t / 116)
+      const { x, z, angle, speed } = sail.voyage(t, i)
       m.position.set(x, -0.163 + 0.014 * Math.sin(t * 1.9 + i), z)
       m.scale.setScalar([0.92, 0.72, 0.86, 0.63][i])
       m.rotation.set(0.052 * Math.sin(t * 2 + i), angle, 0, 'YXZ')
@@ -357,7 +359,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
       for (const side of [-1, 1]) {
         for (let j = 0; j < 6; j++) {
           const p = (t * 0.68 + j / 6) % 1
-          const size = (1 - p) * m.scale.x
+          const size = (1 - p) * m.scale.x * speed
           drops.put(
             '#e6ffff',
             -(0.22 + p * 0.68) * m.scale.x,
@@ -373,27 +375,19 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     })
     for (const batch of [crowd, smoke, drops, shadows]) batch.flush()
     gulls.forEach((bird, i) => {
-      const a = t * 0.148 + (i < 2 ? 1.46 : 4.67) + i * 0.159
-      const rx = 4.16 + (i % 2) * 0.46,
-        rz = 3.75 + (i % 2) * 0.33
-      bird.position.set(
-        Math.sin(a) * rx,
-        1.92 +
-          i * 0.082 +
-          0.14 * Math.sin(t * 0.98 + i) -
-          0.43 * Math.max(0, -Math.sin(a)),
-        Math.cos(a) * rz,
-      )
-      bird.rotation.set(
-        0,
-        Math.atan2(rx * Math.cos(a), -rz * Math.sin(a)),
-        0.18 * Math.sin(t + i),
-        'YXZ',
-      )
-      const flap =
-        0.57 * Math.sin(t * 6 + i) * Math.max(0, Math.cos(t * 1.18 + i))
-      bird.children[1].rotation.z = -flap
-      bird.children[2].rotation.z = flap
+      const { x, y, z, yaw, bank, fold, flap } = flight(island, t, i)
+      bird.position.set(x, y, z)
+      bird.rotation.set(0, yaw, bank, 'YXZ')
+      for (const sign of [-1, 1]) {
+        const wing = bird.children[sign < 0 ? 1 : 2]
+        wing.rotation.set(
+          0,
+          sign * 1.29 * fold,
+          sign * (flap - 0.24 * fold),
+          'YXZ',
+        )
+        wing.scale.x = 1 - 0.58 * fold
+      }
     })
   }
   return { layout, tick }

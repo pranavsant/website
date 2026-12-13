@@ -446,6 +446,25 @@ export function campus(m: Model, city: City, x: number, z: number) {
         m.box(navy, 0.111, 0.33, -0.34, 0.145, 0.122, 0.034)
         m.box(gold, 0.111, 0.334, -0.34, 0.099, 0.048, 0.039)
       }
+      if (x === -1 && !city[key(x, z + 1)]) {
+        // The ferry landing is flush with the south sidewalk.
+        for (let j = 0; j < 6; j++) {
+          m.box(
+            j % 2 ? '#b77950' : '#d49961',
+            0,
+            -0.018,
+            0.527 + j * 0.084,
+            0.45,
+            0.055,
+            0.078,
+          )
+        }
+        for (const u of [-0.193, 0.193])
+          for (const v of [0.56, 0.931]) {
+            m.add(drum, '#775038', u, -0.099, v, 0.049, 0.369, 0.049)
+            m.add(drum, marble, u, 0.087, v, 0.053, 0.024, 0.053)
+          }
+      }
       if (x === -1)
         for (let i = -3; i <= 3; i++)
           m.box(marble, 0, 0.027, i * 0.083, 0.221, 0.006, 0.046)

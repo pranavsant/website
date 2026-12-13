@@ -17,3 +17,12 @@ export class WorldClock {
   }
 }
 export const world = new WorldClock()
+
+export const smooth = (u: number) => {
+  const t = Math.max(0, Math.min(1, u))
+  return t * t * (3 - 2 * t)
+}
+export function sequence(seed: number) {
+  return () =>
+    (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+}

@@ -1,3 +1,4 @@
+import { smooth, sequence } from './motion.ts'
 import { CurvePath, LineCurve, QuadraticBezierCurve, Vector2 } from 'three'
 import { key, type City, type Kind } from './city.ts'
 
@@ -154,16 +155,8 @@ function curve(nodes: Node[]) {
   return path
 }
 
-export const smooth = (u: number) => {
-  const t = Math.max(0, Math.min(1, u))
-  return t * t * (3 - 2 * t)
-}
 function turn(from: number, to: number, t: number) {
   return from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * smooth(t)
-}
-export function sequence(seed: number) {
-  return () =>
-    (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
 }
 export type Pose = {
   id: number
