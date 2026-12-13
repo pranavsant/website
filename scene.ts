@@ -96,8 +96,13 @@ const footprint = Array.from({ length: 8 }, () => {
   scene.add(part)
   return part
 })
-let angle = 0.59,
-  pitch = 0.515,
+const homeAngle = 0.59,
+  homePitch = 0.515
+let returning:
+  | { start: number; angle: number; pitch: number; zoom: number }
+  | undefined
+let angle = homeAngle,
+  pitch = homePitch,
   zoom = 1,
   span = 10
 const target = new T.Vector3()
@@ -108,6 +113,7 @@ function desired() {
   return framing(extents, innerWidth, innerHeight, angle, pitch)
 }
 export function frameCity(city: City, animate = true) {
+  if (returning) finishHome()
   extents = bounds(city)
   const range = extents.reduce(
     (r, item) => Math.max(r, Math.hypot(item.x, item.z) + item.top + 1),
@@ -138,6 +144,18 @@ export function frameCity(city: City, animate = true) {
   }
 }
 function advanceCamera(now: number) {
+  if (returning) {
+    const t = T.MathUtils.clamp((now - returning.start) / 540, 0, 1)
+    if (t === 1) return finishHome()
+    const ease = 1 - (1 - t) ** 3 * (1 + 3 * t)
+    angle = T.MathUtils.lerp(returning.angle, homeAngle, ease)
+    pitch = T.MathUtils.lerp(returning.pitch, homePitch, ease)
+    zoom = T.MathUtils.lerp(returning.zoom, 1, ease)
+    fit = desired()
+    hide()
+    camera()
+    return
+  }
   if (!motion || surfaces || now < motion.start) return
   const { from, to, start } = motion
   const t = Math.min(1, (now - start) / 430),
@@ -169,6 +187,7 @@ function camera() {
 export function resize() {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.setSize(innerWidth, innerHeight)
+  if (returning) return finishHome()
   motion = undefined
   fit = desired()
   camera()
@@ -176,6 +195,7 @@ export function resize() {
 resize()
 window.addEventListener('resize', resize)
 export function rotate(dx: number, dy: number) {
+  returning = undefined
   angle -= dx * 0.007
   pitch = T.MathUtils.clamp(pitch + dy * 0.005, 0.24, 1.34)
   motion = undefined
@@ -183,12 +203,30 @@ export function rotate(dx: number, dy: number) {
   camera()
 }
 export function magnify(f: number) {
+  returning = undefined
   zoom = T.MathUtils.clamp(zoom * f, 0.53, 2.6)
   camera()
 }
 export function home() {
-  angle = 0.59
-  pitch = 0.515
+  motion = undefined
+  if (
+    reduced.matches ||
+    (angle === homeAngle && pitch === homePitch && zoom === 1)
+  )
+    return finishHome()
+  // Take the short way back even after multiple complete revolutions.
+  const offset = angle - homeAngle
+  returning = {
+    start: performance.now(),
+    angle: homeAngle + Math.atan2(Math.sin(offset), Math.cos(offset)),
+    pitch,
+    zoom,
+  }
+}
+function finishHome() {
+  returning = undefined
+  angle = homeAngle
+  pitch = homePitch
   zoom = 1
   motion = undefined
   fit = desired()
@@ -281,6 +319,7 @@ export function sampleStep() {
 // later samples, and an erased building must not expose a second target.
 let surfaces: T.Mesh[] | undefined
 export function beginPicking() {
+  if (returning) finishHome()
   surfaces = [...lots.values(), water]
 }
 export function endPicking() {

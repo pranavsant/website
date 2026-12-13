@@ -7,7 +7,7 @@ import {
   Sun,
   Moon,
   Sunset,
-  Scan,
+  ArrowUpLeft,
   Hand,
   Timer,
   Camera,
@@ -52,7 +52,8 @@ ${['Small', 'Medium', 'Large'].map((name, i) => `<button aria-label="${name} bru
       '',
     )}<button data-tool="Hand" aria-pressed="false" title="Explore without editing (7)"><i data-lucide="hand"></i>Hand</button></div>
 <div class="panel" id="history">${button('undo', 'Undo', 'undo-2')}${button('redo', 'Redo', 'redo-2')}<b></b>${button('reset', 'Restore starting city', 'rotate-ccw')}</div>
-<div class="panel" id="view">${button('center', 'Fit city in view', 'scan')}${button('light', 'Switch to sunset', 'sun')}<b></b>${button('photo', 'Download city as PNG', 'camera')}</div>
+${button('center', 'Show introduction and return to the starting view (H)', 'arrow-up-left')}
+<div class="panel" id="view">${button('light', 'Switch to sunset', 'sun')}<b></b>${button('photo', 'Download city as PNG', 'camera')}</div>
 <div role="status" id="toast"></div>
 <dialog aria-labelledby="title">${button('close', 'Close', 'x')}<article></article></dialog>`,
 )
@@ -66,7 +67,7 @@ const refresh = () =>
       Sun,
       Moon,
       Sunset,
-      Scan,
+      ArrowUpLeft,
       Hand,
       Timer,
       Camera,
