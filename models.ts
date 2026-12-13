@@ -1,3 +1,4 @@
+import { campus } from './campus'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { key, groundAt, type City } from './city'
@@ -47,6 +48,8 @@ export function random(x: number, z: number) {
 export class Model {
   parts: T.BufferGeometry[] = []
   frame = new T.Matrix4()
+  chimneys: [number, number, number][] = []
+  fountain = false
   local(x: number, y: number, z: number, a: number, fn: () => void) {
     const prev = this.frame
     this.frame = prev
@@ -80,6 +83,7 @@ export class Model {
     const light = new Float32Array(p.count)
     if (c === dark || c === '#ffca55') light.fill(1)
     g.setAttribute('lamp', new T.BufferAttribute(light, 1))
+    g.setAttribute('wind', new T.BufferAttribute(new Float32Array(p.count), 1))
     g.deleteAttribute('uv')
     g.scale(w, h, d)
       .rotateX(rx)
@@ -97,11 +101,14 @@ export class Model {
   mesh<M extends T.Material>(mat: M) {
     const g = mergeGeometries(this.parts)
     const m = new T.Mesh(g, mat)
+    m.userData.chimneys = this.chimneys
+    m.userData.fountain = this.fountain
     m.receiveShadow = m.castShadow = true
     return m
   }
   tree(x: number, z: number, h: number, slim: boolean, r: () => number) {
     this.add(round, wood, x, h * 0.23, z, 0.055, h * 0.46, 0.055)
+    const first = this.parts.length
     const w = slim ? 0.225 : h * 0.62
     this.add(
       ball,
@@ -126,6 +133,11 @@ export class Model {
         h * 0.5,
         w * 0.74,
       )
+    for (const part of this.parts.slice(first)) {
+      const wind = part.getAttribute('wind'),
+        pos = part.getAttribute('position')
+      for (let i = 0; i < wind.count; i++) wind.setX(i, pos.getY(i) ** 2)
+    }
   }
   house(
     floors: number,
@@ -294,6 +306,10 @@ export class Model {
       )
       this.box(roof, 0, h, 0, span, 0.047, d + 0.095)
       this.box(wall, -0.2, h + 0.18, -0.09, 0.105, 0.29, 0.12)
+      const chimney = new T.Vector3(-0.2, h + 0.35, -0.09).applyMatrix4(
+        this.frame,
+      )
+      this.chimneys.push([chimney.x, chimney.y, chimney.z])
       this.box(roof, -0.2, h + 0.33, -0.09, 0.145, 0.047, 0.155)
     })
   }
@@ -353,6 +369,7 @@ export class Model {
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++)
         this.box('#f3ddbb', i * 0.33, 0.005, j * 0.33, 0.314, 0.01, 0.314)
+    this.fountain = fountain
     if (fountain) {
       this.add(round, '#c7a78a', 0, 0.065, 0, 0.71, 0.118, 0.71)
       this.add(round, cream, 0, 0.128, 0, 0.758, 0.06, 0.758)
@@ -432,10 +449,10 @@ export class Model {
           0.52 - i * 0.038,
         )
     } else {
-      this.box('#ffd48d', 0, h / 2, 0, 0.56, h, 0.56)
+      this.box('#f7ead2', 0, h / 2, 0, 0.56, h, 0.56)
       for (const x of [-0.26, 0.26])
         for (const z of [-0.26, 0.26])
-          this.box(cream, x, h / 2, z, 0.065, h, 0.065)
+          this.box('#fff9eb', x, h / 2, z, 0.065, h, 0.065)
       this.box(cream, 0, h - 0.56, 0, 0.64, 0.073, 0.64)
     }
     for (let i = 0; i < 4; i++)
@@ -443,7 +460,7 @@ export class Model {
         if (!beacon) {
           this.add(
             round,
-            wood,
+            iron,
             0,
             h - 0.27,
             0.29,
@@ -498,7 +515,23 @@ export class Model {
             -1.16,
           )
         }
-        for (let j = 0; j < 3; j++)
+        if (!beacon) {
+          for (const x of [-0.166, 0, 0.166]) {
+            this.box('#263745', x, h + 0.221, 0.261, 0.114, 0.355, 0.03)
+            this.box('#fff8e5', x + 0.081, h + 0.224, 0.27, 0.041, 0.38, 0.072)
+          }
+          for (const x of [-0.174, 0.174])
+            this.box(
+              '#fff9eb',
+              x,
+              (h - 0.55) / 2,
+              0.284,
+              0.029,
+              h - 0.55,
+              0.023,
+            )
+        }
+        for (let j = 0; j < (beacon ? 3 : Math.floor((h - 0.56) / 0.4)); j++)
           this.box(
             dark,
             0,
@@ -514,17 +547,17 @@ export class Model {
     for (const x of [-0.23, 0.23])
       for (const z of [-0.23, 0.23])
         this.box(beacon ? iron : cream, x, h + 0.22, z, 0.068, 0.44, 0.068)
-    this.box(iron, 0, h + 0.44, 0, 0.67, 0.064, 0.67)
+    this.box(beacon ? iron : '#fff8eb', 0, h + 0.44, 0, 0.67, 0.064, 0.67)
     const cap = beacon ? 0.25 : 0.68
     this.add(
-      spire,
-      beacon ? '#d84428' : '#31877e',
+      beacon ? spire : point,
+      beacon ? '#d84428' : '#88979d',
       0,
       h + 0.47 + cap / 2,
       0,
-      0.79,
+      beacon ? 0.79 : 0.91,
       cap,
-      0.79,
+      beacon ? 0.79 : 0.91,
     )
     this.add(round, iron, 0, h + 0.55 + cap, 0, 0.024, 0.24, 0.024)
     this.add(ball, '#ffc258', 0, h + 0.68 + cap, 0, 0.085, 0.085, 0.085)
@@ -759,7 +792,8 @@ export function lot(city: City, x: number, z: number) {
       surrounding.every(Boolean) &&
         surrounding.filter((t) => t[0] === 'Trees').length >= 2,
     )
-  } else m.tower(n, beacon)
+  } else if (kind === 'Tower' || beacon) m.tower(n, beacon)
+  else campus(m, city, x, z)
   return m
 }
 export function boat() {

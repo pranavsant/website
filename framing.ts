@@ -19,11 +19,13 @@ export function bounds(city: City) {
           ? height * 0.46 + 0.56
           : kind === 'Beacon'
             ? 2
-            : kind === 'Trees'
-              ? 1.25
-              : kind === 'Land'
-                ? 0
-                : 0.5
+            : kind === 'Hall' || kind === 'SouthHall' || kind === 'Library'
+              ? 1.25 + (height - 1) * 0.4
+              : kind === 'Trees'
+                ? 1.25
+                : kind === 'Land'
+                  ? 0
+                  : 0.5
     if (soil) {
       let left = 16,
         right = 0,

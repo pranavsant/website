@@ -8,6 +8,16 @@ export type Kind =
   | 'Erase'
   | 'Beacon'
   | 'Square'
+  | 'Hall'
+  | 'SouthHall'
+  | 'Library'
+  | 'Stadium'
+  | 'Gate'
+  | 'Glade'
+  | 'Walk'
+  | 'Fountain'
+  | 'Road'
+  | 'Plaza'
 export type Point = [number, number]
 // Painted trees keep exact world coordinates. Old saves without a third field
 // still use the original three-tree garden.
@@ -19,31 +29,40 @@ export type City = Record<string, [Kind, number, (Grove | null)?, Ground?]>
 export const key = (x: number, z: number) => x + ',' + z
 export function initial() {
   const city: City = {}
+  // North is -z. Sather Road links the glade, Doe and the Campanile
+  // to the gate and Sproul Plaza. Bancroft runs along the south shore.
+  const legend: Record<string, City[string]> = {
+    t: ['Trees', 1],
+    H: ['Hall', 1],
+    E: ['Hall', 2],
+    V: ['SouthHall', 1],
+    D: ['Library', 1],
+    C: ['Tower', 2],
+    F: ['Fountain', 1],
+    g: ['Glade', 1],
+    w: ['Walk', 1],
+    G: ['Gate', 1],
+    P: ['Plaza', 1],
+    S: ['Stadium', 1],
+    B: ['Bridge', 1],
+    L: ['Beacon', 1],
+    r: ['Road', 1],
+    h: ['House', 2],
+    k: ['Square', 1],
+  }
   const plan = [
-    '  t23t   ',
-    ' t2t432t ',
-    't22C3t22 ',
-    ' 1tS2S1t ',
-    ' t21StBBL',
-    '   t1t   ',
+    '  tHEtHt ',
+    ' tHggwFHt',
+    'tHDDwEhSS',
+    'twwwCwgSS',
+    ' tHwVFt  ',
+    ' tHGwtBBL',
+    '  kPHt   ',
+    '  rrrr   ',
   ]
   plan.forEach((line, j) =>
     [...line].forEach((v, i) => {
-      if (v != ' ')
-        city[key(i - 4, j - 2)] = [
-          v == 't'
-            ? 'Trees'
-            : v == 'C'
-              ? 'Tower'
-              : v == 'B'
-                ? 'Bridge'
-                : v == 'L'
-                  ? 'Beacon'
-                  : v == 'S'
-                    ? 'Square'
-                    : 'House',
-          +v || 1,
-        ]
+      if (v !== ' ') city[key(i - 4, j - 3)] = [...legend[v]]
     }),
   )
   return city
@@ -408,7 +427,11 @@ function plant(city: City, x: number, z: number) {
     tile = city[id]
   if (
     !inBounds(a, b) ||
-    (tile && tile[0] !== 'Land' && tile[0] !== 'Trees' && tile[0] !== 'Square')
+    (tile &&
+      tile[0] !== 'Land' &&
+      tile[0] !== 'Trees' &&
+      tile[0] !== 'Square' &&
+      tile[0] !== 'Glade')
   )
     return
   if (
@@ -440,6 +463,7 @@ function plant(city: City, x: number, z: number) {
       } else if (
         near[0] !== 'Land' &&
         near[0] !== 'Square' &&
+        near[0] !== 'Glade' &&
         Math.max(Math.abs(i - x), Math.abs(j - z)) < 0.59
       )
         return
