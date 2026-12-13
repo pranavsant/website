@@ -257,15 +257,15 @@ function fieldPaint() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const ctx = canvas.getContext('2d')!
-  ctx.translate(241, 233)
-  ctx.rotate(-0.33)
-  ctx.scale(0.89, 1.09)
-  ctx.translate(-225, -135)
+  // Keep the baseline parallel to the yard lines. The camera supplies the perspective.
+  ctx.translate(256, 238)
+  ctx.scale(0.86, 0.86)
+  ctx.translate(-221, -137)
   ctx.lineJoin = ctx.lineCap = 'round'
   const cal = new Path2D(
-    'M156 102 C232 10 110 10 58 118 C-10 262 107 261 183 164 ' +
-      'M273 135 C254 81 181 147 181 196 C181 240 242 197 279 114 ' +
-      'C221 263 291 226 366 99 C437 -26 338 35 313 160 Q291 276 401 151',
+    'M157 96 C194 8 69 11 44 128 C20 250 119 263 182 167 ' +
+      'M270 138 C247 88 178 126 181 198 C184 255 254 230 275 119 ' +
+      'C253 238 285 273 358 116 C399 15 350 7 333 98 Q302 307 400 177',
   )
   ctx.strokeStyle = '#082855'
   ctx.lineWidth = 48

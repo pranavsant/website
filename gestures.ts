@@ -106,7 +106,7 @@ export function attachGestures(
   }
   function armHold(touch: boolean) {
     if (!stroke || stroke.tool === 'Bridge') return
-    const delay = stroke.tool === 'House' || stroke.tool === 'Tower' ? 250 : 190
+    const delay = stroke.tool === 'House' || stroke.tool === 'Tower' ? 330 : 270
     indicator.style.left = start[0] + 'px'
     indicator.style.top = start[1] + 'px'
     indicator.style.setProperty('--delay', delay + 'ms')
