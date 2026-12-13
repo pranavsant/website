@@ -22,6 +22,7 @@ import {
 import * as T from 'three'
 import { lot } from './models'
 import {
+  levelLimits,
   buildingSite,
   withTreeBanks,
   type City,
@@ -303,11 +304,14 @@ export function draw(next: City, changed?: string, preview = false) {
       !reduced.matches
     ) {
       m.userData.start = world.time
-      if (old[id]?.[0] === 'House' && city[id][0] === 'House') {
+      const kind = city[id][0]
+      if (levelLimits[kind] && old[id]?.[0] === kind) {
         // Grow from the previous roofline, with a small settling motion on wrap.
+        const height = (level: number) =>
+          kind === 'Tower' ? 2.7 + 0.4 * level : 0.35 + 0.46 * level
         m.userData.fromScale = Math.min(
           1.22,
-          (old[id][1] + 0.75) / (city[id][1] + 0.75),
+          height(old[id][1]) / height(city[id][1]),
         )
       }
     }
@@ -422,7 +426,7 @@ export function pick(
   }
   const [a, b] = id.split(',').map(Number)
   if (Math.max(Math.abs(a), Math.abs(b)) > 14) return
-  if ((tool === 'House' || tool === 'Tower') && city[id]?.[3]) {
+  if (levelLimits[tool] && city[id]?.[3]) {
     const p = hit.object === water && onPlane ? onPlane : hit.point
     const point: Point = [p.x, p.z]
     if (show) {

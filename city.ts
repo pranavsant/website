@@ -357,7 +357,10 @@ export function crossing(city: City, id: string) {
   return best
 }
 
-const houseLevels = 7
+export const levelLimits: Partial<Record<Kind, number>> = {
+  House: 7,
+  Tower: 4,
+}
 export function edit(city: City, id: string, tool: Kind, point?: Point) {
   const next = { ...city },
     old = city[id]
@@ -392,13 +395,11 @@ export function edit(city: City, id: string, tool: Kind, point?: Point) {
     else if (old[1] > 1) next[id] = [old[0], old[1] - 1]
     else next[id] = ['Square', 1]
   } else {
-    let height = old?.[0] === tool ? old[1] + 1 : 1
-    if (tool === 'House' && height > houseLevels) height = 1
-    else if (
-      height > (tool === 'Trees' ? 1 : tool === 'Tower' ? 4 : houseLevels)
-    )
-      return
-    if (old?.[3] && (tool === 'House' || tool === 'Tower')) {
+    const limit = levelLimits[tool]
+    const height =
+      old?.[0] !== tool ? 1 : limit ? (old[1] % limit) + 1 : old[1] + 1
+    if (!limit && height > (tool === 'Trees' ? 1 : 7)) return
+    if (old?.[3] && limit) {
       const site =
         old[3].site ??
         buildingSite(city, id, point ?? (id.split(',').map(Number) as Point))
@@ -578,12 +579,8 @@ export class Stroke {
         if (this.visited.has(cell)) continue
         this.visited.add(cell)
         const prior = this.draft[cell]
-        // A long brush pass should never flatten a finished house.
-        if (
-          this.tool === 'House' &&
-          prior?.[0] === 'House' &&
-          prior[1] === houseLevels
-        )
+        // Only a deliberate tap may wrap a finished building back to level 1.
+        if (prior?.[0] === this.tool && prior[1] === levelLimits[this.tool])
           continue
         this.draft = edit(this.draft, cell, this.tool, [x, z]) ?? this.draft
         if (prior?.[3] && !this.draft[cell])

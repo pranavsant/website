@@ -1,5 +1,12 @@
 import { world } from './motion'
-import { edit, Stroke, type City, type Kind, type Point } from './city'
+import {
+  edit,
+  levelLimits,
+  Stroke,
+  type City,
+  type Kind,
+  type Point,
+} from './city'
 import {
   draw,
   showLevel,
@@ -103,7 +110,7 @@ export function attachGestures(
   }
   function armHold(touch: boolean) {
     if (!stroke || stroke.tool === 'Bridge') return
-    const delay = stroke.tool === 'House' || stroke.tool === 'Tower' ? 330 : 270
+    const delay = levelLimits[stroke.tool] ? 330 : 270
     indicator.style.left = start[0] + 'px'
     indicator.style.top = start[1] + 'px'
     indicator.style.setProperty('--delay', delay + 'ms')
@@ -124,18 +131,13 @@ export function attachGestures(
     else if (!tap) trace(to)
     const { tool } = stroke
     let draft = stroke.draft
-    const singleHouse = tap && tool === 'House' && lastHit
-    // Only a deliberate tap can wrap from the tallest house to one floor.
-    if (
-      singleHouse &&
-      draft === settings().city &&
-      draft[singleHouse]?.[0] === 'House'
-    )
-      draft = edit(draft, singleHouse, 'House') ?? draft
+    const building = tap && levelLimits[tool] && lastHit
+    if (building && draft === settings().city && draft[building]?.[0] === tool)
+      draft = edit(draft, building, tool) ?? draft
     release()
     if (draft !== settings().city) {
       commit(draft, lastHit)
-      if (singleHouse) showLevel(singleHouse)
+      if (building) showLevel(building)
     } else if (tap)
       toast(
         !lastHit
