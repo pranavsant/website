@@ -220,6 +220,37 @@ function banner(m: Model, x: number, z: number) {
   m.box(gold, x + 0.066, 0.398, z, 0.058, 0.058, 0.023, 0, 0, 0.785)
 }
 
+// A planted roof and masonry walls conceal the full length of a shuttle.
+function garage(m: Model, side: number) {
+  m.local(side * 0.145, 0, 0, side > 0 ? 0 : Math.PI, () => {
+    m.box('#493d39', 0.312, 0.176, 0, 0.052, 0.35, 0.694)
+    for (const s of [-1, 1]) {
+      m.box(sandstone, 0, 0.184, s * 0.316, 0.678, 0.354, 0.048)
+      m.box(stone, -0.318, 0.177, s * 0.316, 0.083, 0.352, 0.075)
+      m.box('#ffca55', -0.366, 0.215, s * 0.31, 0.026, 0.087, 0.039)
+      for (const x of [-0.19, 0, 0.19])
+        m.box(stone, x, 0.162, s * 0.343, 0.033, 0.309, 0.015)
+    }
+    m.box(stone, 0, 0.345, 0, 0.72, 0.069, 0.749)
+    m.box(navy, -0.363, 0.328, 0, 0.02, 0.062, 0.461)
+    m.box('#77a34d', 0, 0.391, 0, 0.63, 0.04, 0.66)
+    for (const x of [-0.218, 0, 0.218])
+      for (const z of [-0.203, 0, 0.203]) {
+        m.add(
+          dome,
+          x === 0 ? '#69913f' : '#508145',
+          x,
+          0.433,
+          z,
+          0.253,
+          0.155,
+          0.241,
+        )
+        if (z === 0) m.add(dome, gold, x, 0.489, z, 0.084, 0.069, 0.085)
+      }
+  })
+}
+
 // Paint a single handwritten word across four independently editable lots.
 // Each patch samples its own quadrant of the same mipmapped texture.
 function fieldPaint() {
@@ -404,8 +435,16 @@ export function campus(m: Model, city: City, x: number, z: number) {
         m.box('#fff4c1', side * 0.25, 0.023, 0, 0.232, 0.005, 0.019)
       }
       for (const side of [-1, 1]) {
-        if (city[key(x + side, z)]?.[0] !== 'Road')
-          m.box(stone, side * 0.477, 0.024, 0, 0.044, 0.048, 0.67)
+        if (
+          city[key(x + side, z)]?.[0] !== 'Road' &&
+          city[key(x - side, z)]?.[0] === 'Road'
+        )
+          garage(m, side)
+      }
+      if (x === 0) {
+        m.add(drum, navy, 0.111, 0.177, -0.34, 0.019, 0.319, 0.019)
+        m.box(navy, 0.111, 0.33, -0.34, 0.145, 0.122, 0.034)
+        m.box(gold, 0.111, 0.334, -0.34, 0.099, 0.048, 0.039)
       }
       if (x === -1)
         for (let i = -3; i <= 3; i++)

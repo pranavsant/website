@@ -1,7 +1,8 @@
+import { vehicles } from './traffic'
 import { walkers, type Pose } from './walks'
 import * as T from 'three'
 import { boat, Model } from './models'
-import { routes, circuit, sailingCourse, type Route } from './routes'
+import { sailingCourse } from './routes'
 import type { City } from './city'
 
 const blue = '#154e8e',
@@ -183,7 +184,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
   scene.add(crowd, smoke, drops, shadows, ...fleet, ...gulls, ...traffic)
 
   const people = walkers()
-  let streets: Route[] = []
+  const street = vehicles()
   let sail = sailingCourse({})
   let sources: T.Mesh[] = []
   let lastTime = -1
@@ -194,7 +195,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
   ) {
     lastTime = -1
     people.layout(city)
-    streets = routes(city)
+    street.layout(city)
     sail = sailingCourse(city, docks)
     sources = [...lots.values()].filter(
       (m) => m.userData.chimneys.length || m.userData.fountain,
@@ -273,33 +274,33 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     let dt = clock === undefined ? 36 : Math.min(1, Math.max(0, t - clock))
     clock = t
     while (dt > 0) {
-      const step = Math.min(0.1, dt)
-      people.advance(step, activity)
+      const step = Math.min(0.05, dt)
+      const safe = street.advance(step, activity, people.crossing())
+      people.advance(step, activity, safe)
       dt -= step
     }
     for (const pose of people.poses()) person(pose, t)
-    let car = 0
-    for (const { kind, x, z, length } of streets) {
-      if (kind !== 'road') continue
-      const n = Math.min(length, traffic.length - car)
-      for (let i = 0; i < n; i++) {
-        const m = traffic[car++]
-        const line = length - 0.84
-        const pos = circuit(
-          t * 0.58 + ((i + 0.18) / n) * 2 * (line + Math.PI * 0.148),
-          line,
-          0.148,
-        )
-        m.visible = true
-        m.position.set(x - 0.08 + pos.along, 0.025, z + pos.side)
-        m.rotation.y = pos.heading
-        parent
-          .makeRotationY(pos.heading)
-          .setPosition(m.position.x, 0.03, m.position.z)
-        shadows.put(ink, 0, 0, 0, 0.221, 1, 0.452, parent)
-      }
+    const passenger = street.passenger()
+    if (passenger) person(passenger, t)
+    for (const { id, x, z, angle, size } of street.cars) {
+      const m = traffic[id]
+      m.visible = size > 0
+      if (!size) continue
+      m.position.set(x, 0.025, z)
+      m.scale.setScalar(size)
+      m.rotation.y = angle
+      parent.makeRotationY(angle).setPosition(x, 0.03, z)
+      shadows.put(
+        ink,
+        0,
+        0,
+        0,
+        0.221 * size,
+        1,
+        (id ? 0.38 : 0.55) * size,
+        parent,
+      )
     }
-    for (; car < traffic.length; car++) traffic[car].visible = false
   }
   function particles(t: number) {
     for (const m of sources) {

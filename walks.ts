@@ -50,7 +50,8 @@ export function footpaths(city: City) {
     if (kind === 'Road') {
       link(n, at(x + 1, z))
       link(n, at(x, Math.round(z) - 1))
-      if (x === -1) link(n, node(x, z + 0.84, 'view', 0))
+      if (x === -1 && tile(x - 1, 4) === 'Road' && tile(x + 1, 4) === 'Road')
+        link(n, node(x, z + 0.84, 'view', 0))
     } else {
       for (const [dx, dz] of [
         [1, 0],
@@ -264,7 +265,18 @@ export function walkers() {
     w.retiring = false
     w.size = 1
   }
-  function advance(dt: number, activity: number) {
+  // Request a gap from approaching traffic before reaching either curb.
+  function crossing() {
+    return groups.some(
+      ({ trip, speed }) =>
+        trip &&
+        ((trip.nodes.at(-1)?.type === 'view' &&
+          trip.time > trip.duration - 1.13 / speed &&
+          trip.time < trip.duration - 0.12) ||
+          (trip.nodes[0].type === 'view' && trip.time < 1.03 / speed)),
+    )
+  }
+  function advance(dt: number, activity: number, safe = true) {
     for (const w of groups) {
       const trip = w.trip
       const enabled =
@@ -281,6 +293,14 @@ export function walkers() {
         }
         continue
       }
+      if (
+        !safe &&
+        ((trip.nodes[0].type === 'view' && trip.time < 0.1) ||
+          (trip.nodes.at(-1)?.type === 'view' &&
+            trip.time > trip.duration - 1.035 / w.speed &&
+            trip.time < trip.duration - 0.925 / w.speed))
+      )
+        continue
       trip.time += dt
       if (trip.time < trip.duration + trip.pause) continue
       const end = trip.nodes.at(-1)!
@@ -358,5 +378,5 @@ export function walkers() {
     }
     return result
   }
-  return { layout, advance, poses }
+  return { layout, advance, poses, crossing }
 }

@@ -385,7 +385,7 @@ test('reversing an exit resumes from its current scale and reduced motion settle
 })
 
 import { WorldClock } from './motion.ts'
-import { routes, circuit, sailingCourse } from './routes.ts'
+import { sailingCourse } from './routes.ts'
 
 test('a rotation preserves the last frame and discards the whole hold interval', () => {
   const clock = new WorldClock()
@@ -404,20 +404,11 @@ test('a rotation preserves the last frame and discards the whole hold interval',
 
 test('the central walk reaches Sproul through the gate, and edits interrupt routes', () => {
   const city = initial()
-  const walk = routes(city).find((r) => r.vertical && r.x === -1)
-  assert.equal(city['-1,2'][0], 'Gate')
-  assert.equal(city['-1,3'][0], 'Plaza')
-  assert.equal(walk.z + walk.length - 1, 3)
-  const cut = edit(edit(city, '-1,2', 'House'), '-1,4', 'Water')
-  for (const r of routes(cut)) {
-    for (let i = 0; i < r.length; i++) {
-      const x = r.x + (r.vertical ? 0 : i),
-        z = r.z + (r.vertical ? i : 0)
-      assert.ok(cut[x + ',' + z] && cut[x + ',' + z][0] !== 'House')
-    }
-  }
-  const loop = 2 * (3 + Math.PI * 0.15)
-  assert.deepEqual(circuit(0, 3, 0.15), circuit(loop, 3, 0.15))
+  const graph = footpaths(city)
+  assert.ok(graph.get('-1,1').links.includes(graph.get('-1,2')))
+  assert.ok(graph.get('-1,2').links.includes(graph.get('-1,3')))
+  const cut = footpaths(edit(edit(city, '-1,2', 'House'), '-1,4', 'Water'))
+  assert.ok(!cut.has('-1,2') && !cut.has('-1,3.58'))
 })
 
 test('boats clear the starter campus and islands added offshore', () => {
@@ -480,4 +471,51 @@ test('walks follow connected paths, stop at destinations and finish indoors', ()
   }
   assert.ok(sat && chatted && crossed)
   assert.ok(last.size <= 6)
+})
+
+import { vehicles } from './traffic.ts'
+test('drivers yield, pick up passengers, clear the road under cover and thin out at night', () => {
+  const city = initial(),
+    traffic = vehicles(),
+    people = walkers()
+  traffic.layout(city)
+  people.layout(city)
+  let day = 0,
+    night = 0,
+    boarded = false,
+    parked = false,
+    yielded = false
+  for (let i = 0; i < 12000; i++) {
+    const activity = i < 6000 ? 1 : 0.2
+    const crossing = people.crossing()
+    const clear = traffic.advance(0.05, activity, crossing)
+    people.advance(0.05, activity, clear)
+    const poses = people.poses()
+    if (traffic.passenger()?.z > 3.72) boarded = true
+    for (const car of traffic.cars) {
+      if (!car.size) {
+        if (car.age) assert.ok(car.x <= -2.15 || car.x >= 1.15)
+        continue
+      }
+      if (car.id && car.parked > 1) parked = true
+      if (crossing && !car.parked && car.age > 1 && car.speed === 0)
+        yielded = true
+      if (activity === 1) day++
+      else night++
+      for (const p of poses)
+        assert.ok(
+          Math.abs(car.x - p.x) > car.half + 0.04 ||
+            Math.abs(car.z - p.z) > 0.115,
+        )
+      for (const other of traffic.cars) {
+        if (other !== car && other.size && car.dir === other.dir)
+          assert.ok(Math.abs(other.x - car.x) > car.half + other.half)
+      }
+    }
+  }
+  assert.ok(boarded && parked && yielded)
+  assert.ok(night < day * 0.6)
+  traffic.layout(edit(city, '-1,4', 'Water'))
+  for (let i = 0; i < 20; i++) traffic.advance(0.05, 1, false)
+  assert.ok(traffic.cars.every((c) => !c.size))
 })
