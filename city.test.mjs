@@ -905,3 +905,35 @@ test('a short continuation moves the cap without creating a second road or lot',
   ])
   assert.equal(streetLots(next.draft).length, 1)
 })
+
+test('turning at a saved road end keeps both sides of the bend connected', () => {
+  for (const [tool, length, bearing, angle] of [
+    ['House', 3.5, 27, 0.56],
+    ['House', 3.5, 10, -1.57],
+    ['Tower', 1.6, 9, -1.57],
+    ['Tower', 2.4, 15, 1.57],
+  ]) {
+    const heading = (bearing * Math.PI) / 16
+    const first = new Neighborhood({}, tool)
+    first.extend([0, 0])
+    first.extend([length * Math.cos(heading), length * Math.sin(heading)])
+    first.finish()
+    const { lane, end } = first.draft[first.lastBuilt][3].site
+    const [x, z] = end ?? lane
+    const brush = new Neighborhood(first.draft, tool)
+    brush.extend([x, z])
+    for (let i = 1; i <= 40; i++)
+      brush.extend([
+        x + (Math.cos(heading + angle) * i) / 10,
+        z + (Math.sin(heading + angle) * i) / 10,
+      ])
+    brush.finish()
+    const roads = streets(brush.draft)
+    assert.ok(roads.size > streets(first.draft).size)
+    assert.equal(roads.size, streetLots(brush.draft).length)
+    assert.equal(
+      [...roads.values()].flat().filter((e) => !e.deadEnd).length,
+      roads.size - 1,
+    )
+  }
+})

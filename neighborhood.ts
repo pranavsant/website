@@ -30,6 +30,10 @@ function nearDeck(span: Link, x: number, z: number, margin: number) {
 // Test the width of the paving too. A canal cut later can break a street
 // without disturbing the lots or leaving stepping stones over the water.
 export const roadWidth = 0.46
+// Leave room to skirt a garden on a resumed bend. The full width of
+// every link still needs continuous dry ground.
+const maxSpan = 2.65
+const snapRadius = 0.65
 function dry(city: City, a: Point, b: Point, width = 0.22) {
   const dx = b[0] - a[0],
     dz = b[1] - a[1]
@@ -64,7 +68,7 @@ function street(
   straightOnly = false,
 ): Street | undefined {
   const d = distance(a, b)
-  if (!d || d > 2.25) return
+  if (!d || d > maxSpan) return
   if (sites.some(({ x, z }) => Math.hypot(b[0] - x, b[1] - z) < 0.49)) return
   // Drop the long side of a triangle to avoid paving across every bend.
   if (
@@ -90,9 +94,9 @@ function street(
   if (clear(a, b)) return { end: b }
   if (straightOnly) return
   // A tree near one end may need an earlier or later turn.
-  for (const t of [0.5, 0.33, 0.67])
+  for (const t of [0.5, 0.33, 0.67, 0.2, 0.8])
     for (const offset of [
-      0.2, -0.2, 0.36, -0.36, 0.52, -0.52, 0.71, -0.71, 0.9, -0.9,
+      0.2, -0.2, 0.36, -0.36, 0.52, -0.52, 0.71, -0.71, 0.9, -0.9, 1.12, -1.12,
     ]) {
       const via: Point = [
         a[0] * (1 - t) + b[0] * t + ((b[1] - a[1]) * offset) / d,
@@ -112,11 +116,11 @@ function streetEnd(
   steer = false,
 ) {
   const d = distance(a, b)
-  if (d < 0.08 || d > 2.25) return
+  if (d < 0.08 || d > maxSpan) return
   for (const { lane } of sites) {
     if (!lane || lane === a) continue
     const length = distance(a, lane)
-    if (length > 2.25) continue
+    if (length > maxSpan) continue
     const dot =
       (lane[0] - a[0]) * (b[0] - a[0]) + (lane[1] - a[1]) * (b[1] - a[1])
     if (dot > 0.87 * d * length || distance(lane, b) < 0.52) return
@@ -206,7 +210,7 @@ export function roadEnds(city: City, links: Streets) {
 }
 
 export function nearestEnd(ends: RoadEnd[], to: Point) {
-  let best = 0.65,
+  let best = snapRadius,
     match: RoadEnd | undefined
   for (const end of ends) {
     const d = distance(end.point, to)
@@ -263,7 +267,11 @@ export class Neighborhood {
     // Plant the first lot as soon as the hold completes. The street starts
     // at the pointer, with the front door facing it. No heading needed yet.
     if (!this.previous) {
-      if (this.foundations.some(({ lane }) => lane && distance(lane, to) < 3))
+      if (
+        this.foundations.some(
+          ({ lane }) => lane && distance(lane, to) < maxSpan + snapRadius,
+        )
+      )
         this.join = nearestEnd(
           roadEnds(this.original, streets(this.original)),
           to,
@@ -307,7 +315,7 @@ export class Neighborhood {
     const d = distance(lane, to)
     const [kind, n, grove, soil] = this.draft[id]
     const { end, ...site } = soil!.site!
-    if (d < 0.08 || d > 2.25 || (end && d <= distance(lane, end))) return
+    if (d < 0.08 || d > maxSpan || (end && d <= distance(lane, end))) return
     let next = this.draft
     const dx = (to[0] - lane[0]) / d,
       dz = (to[1] - lane[1]) / d
@@ -362,7 +370,7 @@ export class Neighborhood {
     // Keep earlier work intact, including the banks and decks of bridges.
     const offshore =
       !groundAt(this.original, x, z) ||
-      (this.join && distance(this.join.lane, lane) <= 2.25)
+      (this.join && distance(this.join.lane, lane) <= maxSpan)
     if (this.spans.some((s) => nearDeck(s, x, z, offshore ? 1.8 : 0.15)))
       return retry
     let tower = this.tool === 'Tower'
@@ -444,10 +452,21 @@ export class Neighborhood {
           if (
             neighbor?.[3] &&
             neighbor[0] !== 'Bridge' &&
-            !this.original[parcel(u, v)]?.[2]
+            !this.original[parcel(u, v)]?.[2] &&
+            !this.foundations.some(
+              (s) => s.lane && distance([u, v], s.lane) < 0.6,
+            )
           )
             plant(next, u, v)
         }
+      // Try the other side or move further along if the new frontage
+      // would block the route back to the existing road.
+      if (
+        this.join &&
+        distance(this.join.lane, lane) <= maxSpan &&
+        !street(next, [...this.foundations, site], this.join.lane, lane)
+      )
+        continue
       this.draft = next
       this.lastBuilt = id
       this.join = undefined
