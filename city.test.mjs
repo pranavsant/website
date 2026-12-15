@@ -1003,6 +1003,30 @@ test('a tight house tap fits a cottage and footing between two lots without movi
   assert.deepEqual(taller[spot.id][3].site, spot.site)
 })
 
+test('an off-center shoreline tap supports the whole cottage where it lands', () => {
+  const city = paintStreet({}, 'House', [
+    [0, 0],
+    [10, 0],
+  ])
+  const paths = streets(city)
+  const spot = houseSpot(city, [2, -0.8], paths)
+  assert.equal(spot.id, '2,-1')
+  const built = fillHouse(spot)
+  const { x, z, scale } = spot.site
+  assert.ok(Math.hypot(x - 2, z + 0.8) <= 0.65)
+  for (let i = 0; i < 24; i++) {
+    const angle = (i * Math.PI) / 12
+    assert.ok(
+      groundAt(
+        built,
+        x + 0.45 * scale * Math.cos(angle),
+        z + 0.45 * scale * Math.sin(angle),
+      ),
+    )
+  }
+  assert.deepEqual(streets(built), paths)
+})
+
 test('house taps can snap across a parcel edge but never build on a road or isolated sliver', () => {
   const city = paintStreet({}, 'House', [
     [0, 0],

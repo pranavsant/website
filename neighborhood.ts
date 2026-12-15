@@ -235,52 +235,60 @@ export function houseSpot(city: City, point: Point, paths: Streets) {
   const roads = roadSegments(city, paths).filter(
     (s) => distanceToSegment(x, z, s) < reach + 0.72,
   )
-  let best: HouseSpot | undefined
-  let score = Infinity
-  function search(base: City, ids: string[], scales: number[]) {
+  function search(ids: string[], scales: number[], allowFooting = false) {
+    let best: HouseSpot | undefined
+    let score = Infinity
     for (const scale of scales) {
       const penalty = (1 - scale) * 0.65
       if (score <= penalty) break
       const radius = 0.46 * scale
       for (const id of ids) {
-        const site = buildingSite(base, id, point, scale, (u, v) => {
-          const d = Math.hypot(x - u, z - v)
-          return (
-            d <= reach &&
-            d + penalty < score &&
-            !roads.some(
-              (s) =>
-                distanceToSegment(u, v, s) <
-                Math.max(0.5, radius + roadWidth / 2),
-            ) &&
-            !bridges.some((link) => nearDeck(link, u, v, radius)) &&
-            !trees.some(
-              ([tx, tz]) => Math.hypot(u - tx, v - tz) < radius + 0.12,
+        const site = buildingSite(city, id, point, {
+          scale,
+          allowFooting,
+          accepts(u, v) {
+            const d = Math.hypot(x - u, z - v)
+            return (
+              d <= reach &&
+              d + penalty < score &&
+              !roads.some(
+                (s) =>
+                  distanceToSegment(u, v, s) <
+                  Math.max(0.5, radius + roadWidth / 2),
+              ) &&
+              !bridges.some((link) =>
+                nearDeck(link, u, v, allowFooting ? radius + 0.18 : radius),
+              ) &&
+              !trees.some(
+                ([tx, tz]) => Math.hypot(u - tx, v - tz) < radius + 0.12,
+              )
             )
-          )
+          },
         })
         if (site) {
-          best = { id, site, base }
+          best = { id, site, base: city }
           score = Math.hypot(x - site.x, z - site.z) + penalty
         }
       }
     }
+    return best
   }
-  search(city, candidates, [1, 0.72, 0.55])
-  // If the only missing piece is the footing between lots, round off
-  // just that patch. Keep the new soil private until the edit is accepted.
+  const dry = search(candidates, [1, 0.72, 0.55])
+  if (dry) return dry
+  // Round the shore under the chosen cottage, not under the pointer.
+  // A tap out in the water must be between lots to count as infill.
   if (
-    !best &&
-    nearby >= 2 &&
-    (!city[id] || city[id][0] === 'Land') &&
-    !bridges.some((link) => nearDeck(link, x, z, 0.65)) &&
-    !roads.some((s) => distanceToSegment(x, z, s) < roadWidth / 2)
-  ) {
-    const base = sculpt(city, x, z, 0.6, true)
-    if (base !== city && base[id]?.[0] === 'Land')
-      search(base, [id], [0.72, 0.55])
-  }
-  return best
+    !nearby ||
+    (nearby < 2 && !groundAt(city, x, z)) ||
+    (city[id] && city[id][0] !== 'Land') ||
+    roads.some((s) => distanceToSegment(x, z, s) < roadWidth / 2)
+  )
+    return
+  const fit = search([id], [0.72, 0.55], true)
+  if (!fit) return
+  const { site } = fit
+  fit.base = sculpt(city, site.x, site.z, 0.46 * site.scale! + 0.18, true)
+  return fit
 }
 
 export function fillHouse({ id, site, base }: HouseSpot): City {

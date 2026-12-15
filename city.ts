@@ -101,9 +101,13 @@ export function buildingSite(
   city: City,
   id: string,
   point: Point,
-  scale = 1,
-  accepts?: (x: number, z: number) => boolean,
+  options: {
+    scale?: number
+    allowFooting?: boolean
+    accepts?: (x: number, z: number) => boolean
+  } = {},
 ): Site | undefined {
+  const { scale = 1, accepts, allowFooting } = options
   const [a, b] = id.split(',').map(Number)
   const neighbors: Site[] = []
   for (let dx = -1; dx <= 1; dx++)
@@ -119,7 +123,7 @@ export function buildingSite(
   function consider(x: number, z: number) {
     if (Math.abs(a - x) > 0.47 || Math.abs(b - z) > 0.47) return
     const distance = Math.hypot(x - point[0], z - point[1])
-    if (distance >= score || !groundAt(city, x, z)) return
+    if (distance >= score || (!allowFooting && !groundAt(city, x, z))) return
     if (accepts && !accepts(x, z)) return
     if (
       neighbors.some(
@@ -127,12 +131,20 @@ export function buildingSite(
       )
     )
       return
-    if (
-      !radial.every(([dx, dz]) =>
-        groundAt(city, x + dx * 0.45 * scale, z + dz * 0.45 * scale),
+    const radius = 0.45 * scale
+    const supported = ([dx, dz]: number[]) =>
+      groundAt(city, x + dx * radius, z + dz * radius)
+    // An infill footing can overhang the shore but must touch the bank.
+    if (allowFooting) {
+      if (
+        !inBounds(
+          Math.round(Math.abs(x) + radius),
+          Math.round(Math.abs(z) + radius),
+        )
       )
-    )
-      return
+        return
+      if (!radial.some(supported)) return
+    } else if (!radial.every(supported)) return
     best = [x, z]
     score = distance
   }
