@@ -637,6 +637,26 @@ test('a short drag grows a visible road before the next lot and saves the final 
     assert.ok(s.end[0] < 0.5 && groundAt(cut.draft, ...s.end))
 })
 
+test('short strokes can set off in any direction around the first lot', () => {
+  for (const tool of ['House', 'Tower']) {
+    for (let i = 0; i < 16; i++) {
+      const heading = (i * Math.PI) / 8
+      const brush = new Neighborhood({}, tool)
+      brush.extend([0, 0])
+      const draft = brush.draft
+      for (const length of [0.2, 0.6, 0.9]) {
+        brush.extend([length * Math.cos(heading), length * Math.sin(heading)])
+        const { end } = brush.tip().edge
+        assert.ok(Math.abs(Math.hypot(...end) - length) < 1e-6)
+        assert.equal(brush.draft, draft)
+      }
+      const { edge } = brush.tip()
+      brush.finish()
+      assert.deepEqual(streets(brush.draft).get(brush.lastBuilt), [edge])
+    }
+  }
+})
+
 test('reversing along the road leaves no double marking at the last lot', () => {
   const brush = new Neighborhood({}, 'Tower')
   brush.extend([0, 0])

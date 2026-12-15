@@ -61,9 +61,11 @@ function street(
   sites: Site[],
   a: Point,
   b: Point,
+  straightOnly = false,
 ): Street | undefined {
   const d = distance(a, b)
   if (!d || d > 2.25) return
+  if (sites.some(({ x, z }) => Math.hypot(b[0] - x, b[1] - z) < 0.49)) return
   // Drop the long side of a triangle to avoid paving across every bend.
   if (
     sites.some(
@@ -86,6 +88,7 @@ function street(
     return dry(city, p, q, roadWidth)
   }
   if (clear(a, b)) return { end: b }
+  if (straightOnly) return
   // A tree near one end may need an earlier or later turn.
   for (const t of [0.5, 0.33, 0.67])
     for (const offset of [
@@ -101,7 +104,13 @@ function street(
 
 // Draw the growing end separately from the lots. Stop at the bank and
 // avoid laying a second centerline over a stretch we're retracing.
-function streetEnd(city: City, sites: Site[], a: Point, b: Point) {
+function streetEnd(
+  city: City,
+  sites: Site[],
+  a: Point,
+  b: Point,
+  steer = false,
+) {
   const d = distance(a, b)
   if (d < 0.08 || d > 2.25) return
   for (const { lane } of sites) {
@@ -113,18 +122,35 @@ function streetEnd(city: City, sites: Site[], a: Point, b: Point) {
     if (dot > 0.87 * d * length || distance(lane, b) < 0.52) return
   }
   const r = roadWidth / 2
-  for (let len = d; len >= 0.08; len -= 0.12) {
-    const x = a[0] + ((b[0] - a[0]) * len) / d,
-      z = a[1] + ((b[1] - a[1]) * len) / d
+  function capped(x: number, z: number, straightOnly = false) {
     if (
-      !groundAt(city, x + r, z) ||
-      !groundAt(city, x - r, z) ||
-      !groundAt(city, x, z + r) ||
-      !groundAt(city, x, z - r)
+      groundAt(city, x + r, z) &&
+      groundAt(city, x - r, z) &&
+      groundAt(city, x, z + r) &&
+      groundAt(city, x, z - r)
     )
-      continue
-    const edge = street(city, sites, a, [x, z])
+      return street(city, sites, a, [x, z], straightOnly)
+  }
+  for (let len = d; len >= 0.08; len -= 0.12) {
+    const t = len / d
+    const x = t === 1 ? b[0] : a[0] + (b[0] - a[0]) * t,
+      z = t === 1 ? b[1] : a[1] + (b[1] - a[1]) * t
+    const edge = capped(x, z)
     if (edge) return { ...edge, deadEnd: true }
+    // The first lot appears before we know the heading. If the pointer
+    // runs into its house or garden, fan out on the same bank so the
+    // pavement keeps growing without moving the building under the finger.
+    if (!steer || !groundAt(city, x, z)) continue
+    const heading = Math.atan2(z - a[1], x - a[0])
+    for (const turn of [1, -1, 2, -2, 3, -3, 4, -4]) {
+      const angle = heading - (turn * Math.PI) / 12
+      const side = capped(
+        a[0] + len * Math.cos(angle),
+        a[1] + len * Math.sin(angle),
+        true,
+      )
+      if (side) return { ...side, deadEnd: true }
+    }
   }
 }
 
@@ -225,7 +251,13 @@ export class Neighborhood {
     if (!this.lastBuilt || !this.previous) return
     const start = this.draft[this.lastBuilt][3]?.site?.lane
     if (!start) return
-    const edge = streetEnd(this.draft, this.foundations, start, this.previous)
+    const edge = streetEnd(
+      this.draft,
+      this.foundations,
+      start,
+      this.previous,
+      this.count === 1,
+    )
     if (edge) return { start, edge }
   }
 
