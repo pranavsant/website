@@ -3,7 +3,7 @@ import { walkers, type Pose } from './walks'
 import * as T from 'three'
 import { boat, Model } from './models'
 import { sailingCourse, flight } from './routes'
-import type { City } from './city'
+import type { City, Point } from './city'
 
 const blue = '#154e8e',
   gold = '#ffba18',
@@ -193,9 +193,10 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     city: City,
     lots: Map<string, T.Mesh>,
     docks: { x: number; z: number }[],
+    lanes: Map<string, Point[]>,
   ) {
     lastTime = -1
-    people.layout(city)
+    people.layout(city, lanes)
     street.layout(city)
     island = city
     sail = sailingCourse(city, docks)
@@ -324,6 +325,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
         }
       }
       if (m.userData.fountain) {
+        const basin = island[m.name][3]?.site ?? m.position
         for (let i = 0; i < 8; i++) {
           const a = (i * Math.PI) / 4
           for (let j = 0; j < 5; j++) {
@@ -331,9 +333,9 @@ export function createLife(scene: T.Scene, mat: T.Material) {
             const r = 0.025 + 0.233 * p
             drops.put(
               j % 2 ? '#deffff' : '#72ecfc',
-              x + r * Math.sin(a),
+              basin.x + r * Math.sin(a),
               0.415 + 0.64 * p - 0.88 * p * p,
-              z + r * Math.cos(a),
+              basin.z + r * Math.cos(a),
               0.029,
               0.051,
               0.029,

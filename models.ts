@@ -1,7 +1,7 @@
 import { campus } from './campus'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { key, groundAt, type City } from './city'
+import { key, groundAt, type City, type Point } from './city'
 const cube = new T.BoxGeometry().toNonIndexed(),
   ball = new T.DodecahedronGeometry(0.5)
 const cylinder = (top: number, n = 12) =>
@@ -365,10 +365,11 @@ export class Model {
       this.add(ball, '#799d39', 0.205, 0.346, 0.146, 0.258, 0.235, 0.258)
     })
   }
-  plaza(fountain: boolean) {
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++)
-        this.box('#f3ddbb', i * 0.33, 0.005, j * 0.33, 0.314, 0.01, 0.314)
+  plaza(fountain: boolean, paved = true) {
+    if (paved)
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          this.box('#f3ddbb', i * 0.33, 0.005, j * 0.33, 0.314, 0.01, 0.314)
     this.fountain = fountain
     if (fountain) {
       this.add(round, '#c7a78a', 0, 0.065, 0, 0.71, 0.118, 0.71)
@@ -434,7 +435,7 @@ export class Model {
       }
     })
   }
-  tower(n: number, beacon: boolean) {
+  tower(n: number, beacon: boolean, roof = '#88979d') {
     const h = (beacon ? 1.09 : 2.02) + (n - 1) * 0.4
     if (beacon) {
       for (let i = 0; i < 5; i++)
@@ -551,7 +552,7 @@ export class Model {
     const cap = beacon ? 0.25 : 0.68
     this.add(
       beacon ? spire : point,
-      beacon ? '#d84428' : '#88979d',
+      beacon ? '#d84428' : roof,
       0,
       h + 0.47 + cap / 2,
       0,
@@ -562,8 +563,24 @@ export class Model {
     this.add(round, iron, 0, h + 0.55 + cap, 0, 0.024, 0.24, 0.024)
     this.add(ball, '#ffc258', 0, h + 0.68 + cap, 0, 0.085, 0.085, 0.085)
   }
+  path(dx: number, dz: number, start = 0, end = 0) {
+    const length = Math.hypot(dx, dz) - start - end
+    const count = Math.ceil(length / 0.118)
+    this.local(0, 0, 0, Math.atan2(dx, dz), () => {
+      for (let j = 0; j < count; j++)
+        this.box(
+          j % 2 ? '#e8ca9c' : '#f3d9ae',
+          0,
+          0.006,
+          start + ((j + 0.5) * length) / count,
+          0.235,
+          0.015,
+          length / count - 0.004,
+        )
+    })
+  }
 }
-export function lot(city: City, x: number, z: number) {
+export function lot(city: City, x: number, z: number, links?: Point[]) {
   const [kind, n, grove, ground] = city[key(x, z)],
     m = new Model(),
     r = random(x, z)
@@ -581,11 +598,23 @@ export function lot(city: City, x: number, z: number) {
     return m
   }
   if (ground?.site) {
-    const { x: u, z: v, angle } = ground.site
+    const { x: u, z: v, angle, lane } = ground.site
+    if (lane && links) {
+      const [a, b] = lane
+      m.local(a - x, 0, b - z, 0, () => {
+        m.path(u - a, v - b, 0, 0.38)
+        for (const [c, d] of links) m.path(c - a, d - b)
+        m.add(round, '#f5ddb4', 0, 0.01, 0, 0.32, 0.012, 0.32)
+      })
+    }
     m.local(u - x, 0.025, v - z, angle, () => {
-      // Stone plinth with a short entry walk on the water-facing side.
+      // Stone plinth with a short entry walk.
       m.add(round, '#d7b085', 0, -0.088, 0, 0.918, 0.17, 0.918)
       m.add(round, '#f0d2a0', 0, -0.008, 0, 0.9, 0.025, 0.9)
+      if (kind === 'Fountain' || kind === 'Square') {
+        m.plaza(kind === 'Fountain', false)
+        return
+      }
       m.box(cream, 0, 0.01, 0.385, 0.198, 0.028, 0.142)
       const flowers = random(x + 9, z + 3)
       for (const sign of [-1, 1]) {
@@ -610,11 +639,24 @@ export function lot(city: City, x: number, z: number) {
           0.102,
         )
       }
+      if (lane && (kind === 'Tower' || flowers() > 0.45)) {
+        m.local(-0.29, 0, 0.3, 0, () => {
+          m.add(round, iron, 0, 0.222, 0, 0.025, 0.444, 0.025)
+          m.box(iron, 0, 0.38, 0, 0.108, 0.022, 0.108)
+          m.box('#ffca55', 0, 0.445, 0, 0.082, 0.111, 0.082)
+          m.add(point, iron, 0, 0.531, 0, 0.174, 0.064, 0.174)
+        })
+      }
       if (flowers() > 0.55)
         m.tree(-0.307, -0.281, 0.54 + flowers() * 0.41, true, flowers)
       m.frame.scale(new T.Vector3(0.8, 0.86, 0.8))
       if (kind === 'House') m.house(n, r, 0, 0, true)
-      else m.tower(n, false)
+      else
+        m.tower(
+          n,
+          false,
+          lane ? (r() > 0.45 ? '#377b71' : '#426778') : undefined,
+        )
     })
     // Each neighboring pair owns one paved connection. Break paths at water.
     for (const [dx, dz] of [
@@ -622,7 +664,7 @@ export function lot(city: City, x: number, z: number) {
       [0, 1],
     ]) {
       const other = city[key(x + dx, z + dz)]?.[3]?.site
-      if (!other) continue
+      if (!other || lane || other.lane) continue
       const du = other.x - u,
         dv = other.z - v,
         length = Math.hypot(du, dv)
@@ -635,19 +677,7 @@ export function lot(city: City, x: number, z: number) {
         }
       }
       if (!dry) continue
-      m.local(u - x, 0, v - z, Math.atan2(du, dv), () => {
-        const count = Math.ceil((length - 0.8) / 0.105)
-        for (let j = 0; j < count; j++)
-          m.box(
-            j % 2 ? '#e4c895' : '#efd5a7',
-            0,
-            0.008,
-            0.4 + ((j + 0.5) * (length - 0.8)) / count,
-            0.19,
-            0.012,
-            (length - 0.8) / count - 0.005,
-          )
-      })
+      m.local(u - x, 0, v - z, 0, () => m.path(du, dv, 0.4, 0.4))
     }
     return m
   }

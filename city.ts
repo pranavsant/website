@@ -22,8 +22,10 @@ export type Point = [number, number]
 // Painted trees keep exact world coordinates. Old saves without a third field
 // still use the original three-tree garden.
 export type Grove = { garden: boolean; island?: boolean; points: Point[] }
-type Site = { x: number; z: number; angle: number }
-type Link = Site & { length: number }
+// A painted street meets the front walk at lane. Individual lots can
+// still face the water, including those in older saves.
+export type Site = { x: number; z: number; angle: number; lane?: Point }
+export type Link = Site & { length: number }
 export type Ground = { rows: number[]; site?: Site; link?: Link }
 export type City = Record<string, [Kind, number, (Grove | null)?, Ground?]>
 export const key = (x: number, z: number) => x + ',' + z
@@ -137,13 +139,14 @@ export function buildingSite(
   return { x, z, angle }
 }
 
-function sculpt(
+export function sculpt(
   city: City,
   x: number,
   z: number,
   radius: number,
   add: boolean,
   ownDraft = false,
+  preserve?: City,
 ) {
   let next = city
   for (let a = Math.round(x - radius); a <= Math.round(x + radius); a++) {
@@ -151,6 +154,7 @@ function sculpt(
       if (!inBounds(a, b)) continue
       const id = key(a, b),
         tile = city[id]
+      if (preserve?.[id]) continue
       if (!tile && !add) continue
       if (tile && !tile[3]) {
         if (tile[0] === 'Bridge') {
@@ -426,13 +430,14 @@ function inBounds(x: number, z: number) {
   return Math.max(Math.abs(x), Math.abs(z)) <= 14
 }
 
-function plant(city: City, x: number, z: number) {
+export function plant(city: City, x: number, z: number) {
   const a = Math.round(x),
     b = Math.round(z),
     id = key(a, b),
     tile = city[id]
   if (
     !inBounds(a, b) ||
+    tile?.[3]?.site ||
     (tile &&
       tile[0] !== 'Land' &&
       tile[0] !== 'Trees' &&

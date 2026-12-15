@@ -1,6 +1,7 @@
 import { smooth, sequence } from './motion.ts'
 import { CurvePath, LineCurve, QuadraticBezierCurve, Vector2 } from 'three'
 import { key, type City, type Kind } from './city.ts'
+import { streets } from './neighborhood.ts'
 
 type Place = 'path' | 'door' | 'bench' | 'fountain' | 'view'
 type Node = {
@@ -15,7 +16,7 @@ const halls: Kind[] = ['Hall', 'SouthHall', 'Library', 'House']
 
 // The center of each path is a junction. Doorways and places to linger
 // are leaves, so a shortcut can never cut through a building or a bench.
-export function footpaths(city: City) {
+export function footpaths(city: City, lanes = streets(city)) {
   const nodes = new Map<string, Node>()
   function node(x: number, z: number, type: Place = 'path', facing = 0) {
     const id = key(x, z)
@@ -113,6 +114,25 @@ export function footpaths(city: City) {
     link(east, at(1, 0))
     link(north, at(0, -1))
   }
+  // Follow the same paving as the rendered town. A square is a place
+  // to stop and chat, with the through route running past its edge.
+  for (const id of lanes.keys()) {
+    const [kind, , , soil] = city[id]
+    const { x, z, angle, lane } = soil!.site!
+    const square = kind === 'Square' || kind === 'Fountain'
+    const d = square ? 0.43 : 0.2
+    const entry = node(
+      x + d * Math.sin(angle),
+      z + d * Math.cos(angle),
+      square ? 'fountain' : 'door',
+      angle + Math.PI,
+    )
+    link(node(...lane!), entry)
+  }
+  for (const [id, edges] of lanes) {
+    const start = at(...city[id][3]!.site!.lane!)
+    for (const p of edges) link(start, at(...p))
+  }
   return nodes
 }
 
@@ -205,9 +225,9 @@ export function walkers() {
       random,
     }
   })
-  function layout(map: City) {
+  function layout(map: City, lanes?: ReturnType<typeof streets>) {
     city = map
-    graph = footpaths(map)
+    graph = footpaths(map, lanes)
     doors = [...graph.values()].filter(
       (n) =>
         n.type === 'door' &&
@@ -349,7 +369,7 @@ export function walkers() {
         let y = 0.019
         if (tile?.[0] === 'Bridge')
           y = 0.166 - 0.43 * (tile[1] === 1 ? x - a : z - b) ** 2
-        if (tile && halls.includes(tile[0]))
+        if (tile && !tile[3] && halls.includes(tile[0]))
           y += Math.min(0.134, Math.max(0, 0.5 - Math.abs(z - b)) * 0.98)
         let angle =
           start.type === 'door' ? facing : turn(trip.startAngle, facing, depart)

@@ -21,6 +21,7 @@ import {
 } from './sea'
 import * as T from 'three'
 import { lot } from './models'
+import { streets } from './neighborhood'
 import {
   levelLimits,
   buildingSite,
@@ -237,6 +238,7 @@ function finishHome() {
 }
 let city: City = {}
 let banks: City = {}
+let paths = streets(city)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 let previewingTerrain = false
 export function draw(next: City, changed?: string, preview = false) {
@@ -258,6 +260,8 @@ export function draw(next: City, changed?: string, preview = false) {
       : (tile?.[3]?.rows ?? Boolean(tile && tile[0] !== 'Bridge'))
   const previous = banks
   banks = withTreeBanks(city)
+  const priorPaths = paths
+  paths = streets(city)
   if (
     finishTerrain ||
     ids.some(
@@ -280,8 +284,12 @@ export function draw(next: City, changed?: string, preview = false) {
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]
+    const before = priorPaths.get(id),
+      after = paths.get(id)
     if (
       old[id] === next[id] &&
+      before?.length === after?.length &&
+      !before?.some((p, i) => p !== after?.[i]) &&
       (next[id][2]?.island || edges.every((k) => previous[k] === banks[k]))
     )
       continue
@@ -292,14 +300,14 @@ export function draw(next: City, changed?: string, preview = false) {
   for (const id of Object.keys(city)) {
     const [x, z] = id.split(',').map(Number)
     if (lots.has(id) || city[id][0] === 'Land') continue
-    const m = lot(banks, x, z).mesh(mat)
+    const m = lot(banks, x, z, paths.get(id)).mesh(mat)
     if (city[id][0] === 'Stadium') m.add(midfield(x, z))
     m.position.set(x, 0, z)
     m.updateMatrixWorld()
     m.name = id
     if (
       changed &&
-      (changed === id || !old[id]) &&
+      (changed === id || !old[id] || old[id][0] === 'Land') &&
       !(old[id]?.[0] === 'Trees' && city[id][0] === 'Trees') &&
       !reduced.matches
     ) {
@@ -318,7 +326,7 @@ export function draw(next: City, changed?: string, preview = false) {
     scene.add(m)
     lots.set(id, m)
   }
-  life.layout(city, lots, docks)
+  life.layout(city, lots, docks, paths)
   viewChanged = true
   renderer.shadowMap.needsUpdate = true
   hide()
@@ -398,13 +406,17 @@ export function pick(
     new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2),
     cam,
   )
-  if (tool === 'Trees' || tool === 'Land' || (tool === 'Water' && painting)) {
+  if (
+    tool === 'Trees' ||
+    tool === 'Land' ||
+    (painting && (tool === 'Water' || levelLimits[tool]))
+  ) {
     if (!ray.ray.intersectPlane(plane, ground)) return
     const { x: a, z: b } = ground
     if (Math.max(Math.abs(a), Math.abs(b)) >= 14.5) return
     const id = key(Math.round(a), Math.round(b))
     if (show) {
-      circle.scale.setScalar(brushRadius(tool, size))
+      circle.scale.setScalar(levelLimits[tool] ? 0.2 : brushRadius(tool, size))
       circle.position.set(a, 0.025, b)
       circle.visible = true
     }

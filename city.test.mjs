@@ -585,3 +585,118 @@ test('gulls tuck their wings on roofs, take off and skip missing perches', () =>
     assert.ok(landed)
   }
 })
+
+import { Neighborhood, streets } from './neighborhood.ts'
+
+function paintStreet(city, tool, points) {
+  const brush = new Neighborhood(city, tool)
+  for (const p of points) brush.extend(p)
+  return brush.draft
+}
+const streetLots = (city) => Object.values(city).filter((t) => t[3]?.site)
+
+test('a house drag makes a walkable, planted street and retracing it does not stack floors', () => {
+  const row = paintStreet({}, 'House', [
+    [0, 0],
+    [10, 0],
+  ])
+  const lots = streetLots(row)
+  const houses = lots.filter((t) => t[0] === 'House')
+  assert.ok(houses.length >= 3 && houses.length < 8)
+  assert.ok(new Set(houses.map((t) => t[1])).size > 1)
+  assert.ok(lots.some((t) => t[0] === 'Fountain'))
+  assert.ok(lots.some((t) => t[0] === 'Square'))
+  assert.ok(Object.values(row).some((t) => t[2]?.points.length))
+  const sites = lots.map((t) => t[3].site)
+  for (const a of sites) {
+    assert.ok(groundAt(row, a.x, a.z))
+    for (const b of sites)
+      if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 1.24)
+  }
+  const slow = paintStreet(
+    {},
+    'House',
+    Array.from({ length: 201 }, (_, i) => [i / 20, 0]),
+  )
+  assert.deepEqual(Object.keys(slow), Object.keys(row))
+  assert.deepEqual(
+    streetLots(slow).map((t) => t.slice(0, 2)),
+    lots.map((t) => t.slice(0, 2)),
+  )
+  assert.deepEqual(
+    paintStreet({}, 'House', [
+      [0, 0],
+      [10, 0],
+      [0, 0],
+    ]),
+    row,
+  )
+  assert.equal(
+    paintStreet(row, 'House', [
+      [0, 0],
+      [10, 0],
+    ]),
+    row,
+  )
+  assert.deepEqual(streets(JSON.parse(JSON.stringify(row))), streets(row))
+  assert.equal([...streets(row).values()].flat().length, sites.length - 1)
+  const paths = [...footpaths(row).values()]
+  assert.equal(paths.filter((p) => p.type === 'door').length, houses.length)
+  assert.ok(paths.some((p) => p.type === 'fountain' && p.links.length))
+})
+
+test('tower strokes space landmarks apart even on parallel streets and preserve existing work', () => {
+  const first = paintStreet({}, 'Tower', [
+    [0, 0],
+    [12, 0],
+  ])
+  const copy = structuredClone(first)
+  const added = paintStreet(first, 'Tower', [
+    [0, 3],
+    [12, 3],
+  ])
+  assert.deepEqual(first, copy)
+  const towers = streetLots(added)
+    .filter((t) => t[0] === 'Tower')
+    .map((t) => t[3].site)
+  assert.ok(towers.length >= 2 && towers.length <= 4)
+  for (const a of towers)
+    for (const b of towers)
+      if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 4)
+  for (const [id, tile] of Object.entries(first))
+    if (tile[0] !== 'Land') assert.equal(added[id], tile)
+  const campus = initial()
+  assert.equal(
+    paintStreet(campus, 'House', [
+      [-3, 0],
+      [2, 0],
+    ]),
+    campus,
+  )
+  assert.equal(
+    paintStreet(campus, 'Tower', [
+      [-3, 0],
+      [2, 0],
+    ]),
+    campus,
+  )
+})
+
+test('cutting a lane removes the crossing from paving and walking routes', () => {
+  const city = paintStreet({}, 'House', [
+    [0, 0],
+    [3, 0],
+  ])
+  const [[id, [end]]] = [...streets(city)].filter(([, edges]) => edges.length)
+  const [x, z] = city[id][3].site.lane
+  const point = [(x + end[0]) / 2, (z + end[1]) / 2]
+  const cut = new Stroke(city, 'Water')
+  cut.stamp(point.map(Math.round).join(','), point)
+  assert.equal(groundAt(cut.draft, ...point), false)
+  assert.equal(streetLots(cut.draft).length, streetLots(city).length)
+  assert.ok(!streets(cut.draft).get(id)?.includes(end))
+  const paths = footpaths(cut.draft)
+  assert.ok(
+    !paths.get([x, z].join(','))?.links.some((n) => n.id === end.join(',')),
+  )
+})

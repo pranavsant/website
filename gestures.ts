@@ -1,4 +1,5 @@
 import { world } from './motion'
+import { Neighborhood } from './neighborhood'
 import {
   edit,
   levelLimits,
@@ -35,7 +36,7 @@ export function attachGestures(
   let space = false,
     slop = 5,
     holdTimer = 0
-  let stroke: Stroke | undefined
+  let stroke: Stroke | Neighborhood | undefined
   let start: Point = [0, 0],
     last: Point = start
   let size = 0,
@@ -89,8 +90,13 @@ export function attachGestures(
         mode === 'painting',
       )
       if (hit) {
-        stroke.stamp(hit.id, hit.point)
-        lastHit = hit.id
+        if (stroke instanceof Neighborhood) {
+          stroke.extend(hit.point)
+          lastHit = stroke.lastBuilt
+        } else {
+          stroke.stamp(hit.id, hit.point)
+          lastHit = hit.id
+        }
       }
     }
     last = to
@@ -102,7 +108,9 @@ export function attachGestures(
       draw(
         stroke.draft,
         lastHit,
-        stroke.tool === 'Land' || stroke.tool === 'Water',
+        stroke.tool === 'Land' ||
+          stroke.tool === 'Water' ||
+          stroke instanceof Neighborhood,
       )
       rendered = stroke.draft
     }
@@ -116,9 +124,11 @@ export function attachGestures(
     indicator.style.setProperty('--delay', delay + 'ms')
     indicator.className = touch ? 'waiting touch' : 'waiting'
     holdTimer = window.setTimeout(() => {
-      if (mode !== 'waiting') return
+      if (mode !== 'waiting' || !stroke) return
       setMode('painting')
       indicator.classList.replace('waiting', 'ready')
+      if (stroke.tool === 'House' || stroke.tool === 'Tower')
+        stroke = new Neighborhood(stroke.draft, stroke.tool)
       trace(start)
       preview()
     }, delay)
@@ -126,19 +136,26 @@ export function attachGestures(
   function finish(to: Point) {
     if (!stroke) return
     // Jitter inside the tap threshold should always affect just the original point.
-    const tap = mode === 'waiting' || !moved(to)
-    if (mode === 'waiting') trace(start)
-    else if (!tap) trace(to)
+    const tap = mode === 'waiting' || (last === start && !moved(to))
     const { tool } = stroke
-    let draft = stroke.draft
-    const building = tap && levelLimits[tool] && lastHit
-    if (building && draft === settings().city && draft[building]?.[0] === tool)
-      draft = edit(draft, building, tool) ?? draft
+    const building = tap && levelLimits[tool]
+    if (building) {
+      // A stationary hold still targets the roof, even after the ring fills.
+      const hit = pick(...start, tool, size)
+      lastHit = hit?.id
+      if (hit)
+        stroke.draft =
+          edit(stroke.draft, hit.id, tool, hit.point) ?? stroke.draft
+    } else if (mode === 'waiting') trace(start)
+    else if (!tap) trace(to)
+    const { draft } = stroke
     release()
     if (draft !== settings().city) {
       commit(draft, lastHit)
-      if (building) showLevel(building)
-    } else if (tap)
+      if (building && lastHit) showLevel(lastHit)
+    } else if (!tap && levelLimits[tool])
+      toast('Drag across open ground or water to grow a street')
+    else if (tap)
       toast(
         !lastHit
           ? 'Build closer to the island'
