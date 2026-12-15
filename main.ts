@@ -220,7 +220,7 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Tap with <strong>House</strong> or <strong>Tower</strong> to place one building. Tap a matching roof to add a floor. Houses cycle through 7 levels and towers through 4.</p>
+    `<p>Tap with <strong>House</strong> or <strong>Tower</strong> to place one building. Tap a gap with <strong>House</strong> to fit a smaller cottage. Tap a matching roof to add a floor. Houses cycle through 7 levels and towers through 4.</p>
     <p><strong>Draw a road.</strong> Hold on open land or water until the first lot appears, then drag. House adds homes, gardens and squares. Tower spaces out clock towers with gardens and plazas. If another tower is too close, drag farther away or tap to place just one tower.</p>
     <p><strong>Extend a road.</strong> Hold either tool at a road end, then drag outward. Undo removes just the last stroke. On a narrow shore, widen the bank with Add land first.</p>
     <p>Hold, then drag with <strong>Add land</strong> to grow an island or <strong>Plant</strong> to grow a grove. Start near the shore to join it. <strong>Dig canal</strong> cuts channels, even through buildings. <strong>Erase</strong> removes one layer per pass. Use the dots or [ and ] to change brush size.</p>

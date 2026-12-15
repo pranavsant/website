@@ -1,5 +1,5 @@
 import { world } from './motion'
-import { Neighborhood } from './neighborhood'
+import { Neighborhood, fillHouse } from './neighborhood'
 import {
   edit,
   levelLimits,
@@ -95,7 +95,7 @@ export function attachGestures(
       )
       if (hit) {
         if (stroke instanceof Neighborhood) {
-          stroke.extend(hit.point)
+          stroke.extend(hit.point, to === start ? pressed?.spot : undefined)
           lastHit = stroke.lastBuilt
         } else {
           stroke.stamp(hit.id, hit.point)
@@ -127,6 +127,7 @@ export function attachGestures(
         const sameRoof =
           last === start &&
           pressed &&
+          !pressed.gap &&
           settings().city[pressed.id]?.[0] === stroke.tool
         guide.textContent = stroke.resuming
           ? 'Drag to extend this road'
@@ -158,7 +159,8 @@ export function attachGestures(
         // A tall roof can project over open water behind it. Never start
         // a new island back there while the user is holding the roof.
         const tile = pressed && stroke.draft[pressed.id]
-        if (!tile || tile[0] === 'Land' || pressed?.road) trace(start)
+        if (!tile || tile[0] === 'Land' || pressed?.road || pressed?.spot)
+          trace(start)
       } else trace(start)
       preview()
     }, delay)
@@ -174,7 +176,7 @@ export function attachGestures(
       tap &&
       stroke instanceof Neighborhood &&
       !planted &&
-      (!pressed || stroke.draft[pressed.id]?.[0] !== tool)
+      (!pressed || pressed.gap || stroke.draft[pressed.id]?.[0] !== tool)
     ) {
       release()
       return
@@ -183,8 +185,19 @@ export function attachGestures(
     if (building) {
       // A stationary hold still targets the roof, even after the ring fills.
       const hit = pressed
-      lastHit = hit?.id
-      if (hit)
+      lastHit = hit?.spot?.id ?? hit?.id
+      if (hit?.gap) {
+        if (!hit.spot) {
+          release()
+          toast(
+            hit.road
+              ? 'Hold and drag to extend this road'
+              : 'No room for a house here. Try adding land.',
+          )
+          return
+        }
+        stroke.draft = fillHouse(hit.spot)
+      } else if (hit)
         stroke.draft =
           edit(stroke.draft, hit.id, tool, hit.point) ?? stroke.draft
     } else if (mode === 'waiting') trace(start)

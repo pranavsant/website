@@ -21,7 +21,13 @@ import {
 } from './sea'
 import * as T from 'three'
 import { lot, Model } from './models'
-import { streets, roadEnds, nearestEnd, type Street } from './neighborhood'
+import {
+  streets,
+  roadEnds,
+  nearestEnd,
+  houseSpot,
+  type Street,
+} from './neighborhood'
 import {
   levelLimits,
   buildingSite,
@@ -497,13 +503,25 @@ export function pick(
   ) {
     const point: Point = [onPlane.x, onPlane.z]
     const end = nearestEnd(ends, point)
-    if (end) {
-      if (show) {
+    // Bare ground can share a parcel with a displaced roof. Only an
+    // actual building hit should add a floor to that neighbor.
+    const tile = city[id]
+    const gap =
+      tool === 'House' &&
+      (road || hit.object === water) &&
+      (!tile || (tile[3] && !tile[3].link))
+    const spot = gap ? houseSpot(city, point, paths) : undefined
+    if (end || spot || (gap && tile)) {
+      if (show && end) {
         circle.position.set(end.point[0], 0.03, end.point[1])
         circle.scale.setScalar(0.3)
         circle.visible = true
+      } else if (show && spot) {
+        circle.position.set(spot.site.x, 0.03, spot.site.z)
+        circle.scale.setScalar(0.45 * (spot.site.scale ?? 1))
+        circle.visible = true
       }
-      return { id, point, road: true }
+      return { id, point, road: !!end, gap, spot }
     }
   }
   if (levelLimits[tool] && city[id]?.[3]) {
@@ -513,7 +531,7 @@ export function pick(
       const site = city[id][3]?.site ?? buildingSite(city, id, point)
       if (site) {
         circle.position.set(site.x, 0.03, site.z)
-        circle.scale.setScalar(0.45)
+        circle.scale.setScalar(0.45 * (site.scale ?? 1))
         circle.visible = true
       }
     }

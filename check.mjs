@@ -1,5 +1,6 @@
 import { bounds, framing } from './framing.ts'
 import { chromium } from 'playwright'
+import { Neighborhood } from './neighborhood.ts'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 const server = process.argv.includes('--production')
@@ -506,6 +507,40 @@ try {
   assert.deepEqual(await read(), start)
   await click('reset')
   assert.deepEqual(await read(), start)
+  // A deliberately tight waterfront gap and a tap just over the parcel
+  // boundary beside an existing roof. Both are visible at the default angle.
+  const row = new Neighborhood({}, 'House')
+  row.extend([0, 0])
+  row.extend([10, 0])
+  row.finish()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.evaluate(
+    (city) => localStorage.setItem('pranav.coast.v1', JSON.stringify(city)),
+    row.draft,
+  )
+  await page.reload()
+  await page.waitForSelector('#palette')
+  const originalRow = await read()
+  await page.mouse.click(504, 313)
+  const filled = await read()
+  assert.equal(filled['2,-1'][0], 'House')
+  assert.ok(filled['2,-1'][3].site.scale < 1)
+  await click('undo')
+  assert.deepEqual(await read(), originalRow)
+  await settle(originalRow)
+  await page.mouse.move(504, 313)
+  await hold()
+  await page.mouse.up()
+  assert.deepEqual(await read(), filled)
+  await click('undo')
+  await settle(originalRow)
+  await page.touchscreen.tap(716, 488)
+  const snapped = await read()
+  assert.equal(snapped['6,1'][0], 'House')
+  assert.deepEqual(snapped['7,1'], originalRow['7,1'])
+  await click('undo')
+  assert.deepEqual(await read(), originalRow)
+
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null
   })
