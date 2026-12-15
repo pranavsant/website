@@ -832,3 +832,32 @@ test('a short tower walk brings people out to the fountain and keeps its square 
   assert.equal(erase.draft[id][3].rows, square[3].rows)
   assert.equal(footpaths(erase.draft).has(square[3].site.lane.join(',')), false)
 })
+
+test('a second land or tree stroke closes small shore seams but keeps distant islands separate', () => {
+  for (const tool of ['Land', 'Trees']) {
+    let city = {}
+    for (const x of [0, tool === 'Land' ? 1.25 : 1.06, 4]) {
+      const s = new Stroke(city, tool)
+      s.stamp(Math.round(x) + ',0', [x, 0])
+      city = s.draft
+    }
+    const banks = withTreeBanks(city)
+    for (let i = 0; i <= 20; i++) assert.ok(groundAt(banks, i / 20, 0))
+    assert.ok(!groundAt(banks, 2.5, 0))
+  }
+})
+
+test('trees and streets extend into the wet part of a painted parcel', () => {
+  const land = new Stroke({}, 'Land')
+  land.stamp('0,0', [0, 0])
+  const before = structuredClone(land.draft)
+  assert.ok(before['1,0'] && !groundAt(before, 1, 0))
+  const trees = new Stroke(land.draft, 'Trees')
+  trees.stamp('1,0', [1, 0])
+  assert.equal(trees.draft['1,0'][0], 'Trees')
+  const road = paintStreet(land.draft, 'House', [[1, 0]])
+  assert.equal(streetLots(road).length, 1)
+  for (const city of [trees.draft, road])
+    for (let i = 0; i <= 16; i++) assert.ok(groundAt(city, i / 16, 0))
+  assert.deepEqual(land.draft, before)
+})

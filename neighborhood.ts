@@ -279,7 +279,7 @@ export class Neighborhood {
     if (Math.max(Math.abs(x), Math.abs(z)) > 13.9 || (lot && !lot[3]))
       return retry
     // Keep earlier work intact, including the banks and decks of bridges.
-    const offshore = !this.original[parcel(x, z)]
+    const offshore = !groundAt(this.original, x, z)
     if (this.spans.some((s) => nearDeck(s, x, z, offshore ? 1.8 : 0.15)))
       return retry
     let tower = this.tool === 'Tower'
@@ -307,17 +307,9 @@ export class Neighborhood {
       : kind === 'House'
         ? [1, 2, 1, 3, 2, 1][this.houses % 6]
         : 1
-    // Only grow new islands on open water. Never fill in a painted bank.
+    // Merge islands into partially painted cells at the edge of a bank.
     const grown = offshore
-      ? sculpt(
-          this.draft,
-          x,
-          z,
-          (tower ? 1.54 : 1.25) + random() * 0.23,
-          true,
-          false,
-          this.original,
-        )
+      ? sculpt(this.draft, x, z, (tower ? 1.54 : 1.25) + random() * 0.23, true)
       : this.draft
     const side = [1, -1, -1, 1, -1, 1][this.count % 6]
     const setback = tower ? 0.76 : 0.61 + random() * 0.14

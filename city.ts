@@ -154,7 +154,6 @@ export function sculpt(
   radius: number,
   add: boolean,
   ownDraft = false,
-  preserve?: City,
 ) {
   let next = city
   for (let a = Math.round(x - radius); a <= Math.round(x + radius); a++) {
@@ -162,7 +161,6 @@ export function sculpt(
       if (!inBounds(a, b)) continue
       const id = key(a, b),
         tile = city[id]
-      if (preserve?.[id]) continue
       if (!tile && !add) continue
       if (tile && !tile[3]) {
         if (tile[0] === 'Bridge') {
@@ -266,8 +264,10 @@ export function withTreeBanks(city: City, x = 0, z = 0, radius = Infinity) {
   const next = { ...city }
   for (const id of banks) delete next[id]
   for (const id of banks)
-    for (const [u, v] of city[id][2]!.points)
+    for (const [u, v] of city[id][2]!.points) {
+      joinShore(next, u, v, 0.46, true)
       sculpt(next, u, v, 0.46, true, true)
+    }
   for (const id of banks) {
     const { points } = city[id][2]!
     next[id] = ['Trees', 1, { points, garden: false }, next[id][3]]
@@ -438,7 +438,7 @@ function inBounds(x: number, z: number) {
   return Math.max(Math.abs(x), Math.abs(z)) <= 14
 }
 
-export function plant(city: City, x: number, z: number) {
+export function plant(city: City, x: number, z: number, growBank = false) {
   const a = Math.round(x),
     b = Math.round(z),
     id = key(a, b),
@@ -453,7 +453,7 @@ export function plant(city: City, x: number, z: number) {
       tile[0] !== 'Glade')
   )
     return
-  if (
+  const needsBank =
     tile?.[3] &&
     (!groundAt(city, x, z) ||
       ![
@@ -462,8 +462,7 @@ export function plant(city: City, x: number, z: number) {
         [0, 0.1],
         [0, -0.1],
       ].every(([dx, dz]) => groundAt(city, x + dx, z + dz)))
-  )
-    return
+  if (needsBank && !growBank) return
   // Look across tile edges too, so a stroke crossing a seam stays evenly spaced.
   for (let i = a - 1; i <= a + 1; i++)
     for (let j = b - 1; j <= b + 1; j++) {
@@ -487,14 +486,44 @@ export function plant(city: City, x: number, z: number) {
       )
         return
     }
+  // A partially painted parcel can contain open water as well as soil.
+  // Grow only after spacing checks, so rejected stamps leave no land.
+  if (needsBank) {
+    joinShore(city, x, z, 0.46, true)
+    sculpt(city, x, z, 0.46, true, true)
+  }
   const grove = tile?.[2] ?? {
     garden: tile?.[0] === 'Trees',
     island: !tile,
     points: [],
   }
   const planted: Grove = { ...grove, points: [...grove.points, [x, z]] }
-  city[id] = tile?.[3] ? ['Trees', 1, planted, tile[3]] : ['Trees', 1, planted]
+  const ground = city[id]?.[3]
+  city[id] = ground ? ['Trees', 1, planted, ground] : ['Trees', 1, planted]
   return true
+}
+
+// Catch a narrow seam when starting just off a painted shore. Search
+// before adding the new stamp, so it cannot snap back to itself.
+function joinShore(
+  city: City,
+  x: number,
+  z: number,
+  radius: number,
+  ownDraft = false,
+) {
+  if (groundAt(city, x, z)) return city
+  for (let d = 0.1; d <= radius + 0.28; d += 0.1) {
+    for (const [dx, dz] of radial) {
+      const u = x + dx * d,
+        v = z + dz * d
+      if (!groundAt(city, u, v)) continue
+      if (d < radius - 0.14 || !city[key(Math.round(u), Math.round(v))]?.[3])
+        return city
+      return sculpt(city, u, v, 0.48, true, ownDraft)
+    }
+  }
+  return city
 }
 
 // A stroke owns a draft. The caller can publish any intermediate snapshot
@@ -504,6 +533,7 @@ export class Stroke {
   radius: number
   draft: City
   private visited = new Set<string>()
+  private started = false
   private lastTree?: Point
   private sequence = 0
   constructor(city: City, tool: Kind, size = 0) {
@@ -533,7 +563,10 @@ export class Stroke {
         }
       }
       const land = withTreeBanks(before, x, z, this.radius)
-      const shaped = sculpt(land, x, z, this.radius, add)
+      const joined =
+        add && !this.started ? joinShore(land, x, z, this.radius) : land
+      this.started = true
+      const shaped = sculpt(joined, x, z, this.radius, add)
       if (shaped !== land) this.draft = shaped
       if (this.draft !== before) this.draft = trimCrossings(this.draft)
       return
@@ -546,14 +579,14 @@ export class Stroke {
         return
       this.lastTree = [x, z]
       const next = { ...this.draft }
-      let changed = plant(next, x, z)
+      let changed = plant(next, x, z, true)
       // Rotate each sunflower pattern along the path to avoid regular rows.
       const phase = this.sequence++ * 1.79
       const count = this.radius < 0.3 ? 0 : Math.ceil(12 * this.radius ** 2)
       for (let i = 1; i <= count; i++) {
         const theta = phase + i * 2.39996,
           r = this.radius * Math.sqrt(i / count)
-        if (plant(next, x + r * Math.cos(theta), z + r * Math.sin(theta)))
+        if (plant(next, x + r * Math.cos(theta), z + r * Math.sin(theta), true))
           changed = true
       }
       if (changed) this.draft = next
