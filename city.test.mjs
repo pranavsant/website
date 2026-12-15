@@ -613,6 +613,41 @@ test('the hold alone previews one stable lot before any pointer movement', () =>
   }
 })
 
+test('a short drag grows a visible road before the next lot and saves the final endpoint', () => {
+  const brush = new Neighborhood({}, 'House')
+  brush.extend([0, 0])
+  const first = brush.draft
+  assert.equal(brush.tip(), undefined)
+  for (const x of [0.2, 0.4, 0.6, 0.9]) {
+    brush.extend([x, 0])
+    assert.equal(brush.draft, first)
+    assert.ok(Math.abs(brush.tip().edge.end[0] - x) < 1e-6)
+  }
+  const { edge } = brush.tip()
+  brush.finish()
+  assert.ok(edge.deadEnd)
+  assert.equal(streetLots(brush.draft).length, 1)
+  assert.deepEqual(streets(first).get(brush.lastBuilt), [])
+  const saved = JSON.parse(JSON.stringify(brush.draft))
+  assert.deepEqual(streets(saved).get(brush.lastBuilt), [edge])
+  const cut = new Stroke(saved, 'Water')
+  cut.stamp('1,0', [0.8, 0])
+  assert.equal(groundAt(cut.draft, 0.8, 0), false)
+  for (const s of streets(cut.draft).get(brush.lastBuilt) ?? [])
+    assert.ok(s.end[0] < 0.5 && groundAt(cut.draft, ...s.end))
+})
+
+test('reversing along the road leaves no double marking at the last lot', () => {
+  const brush = new Neighborhood({}, 'Tower')
+  brush.extend([0, 0])
+  brush.extend([2, 0])
+  const row = brush.draft
+  brush.extend([1.2, 0])
+  assert.equal(brush.tip(), undefined)
+  brush.finish()
+  assert.equal(brush.draft, row)
+})
+
 test('a house drag makes a walkable, planted street and retracing it does not stack floors', () => {
   const row = paintStreet({}, 'House', [
     [0, 0],

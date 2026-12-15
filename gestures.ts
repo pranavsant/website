@@ -11,6 +11,7 @@ import {
 import {
   draw,
   showLevel,
+  showRoadTip,
   pick,
   beginPicking,
   endPicking,
@@ -119,6 +120,8 @@ export function attachGestures(
     }
     pick(...last, stroke.tool, size, true, true)
     if (stroke instanceof Neighborhood) {
+      const tip = stroke.tip()
+      if (tip) showRoadTip(tip)
       guide.hidden = !!stroke.lastBuilt
       if (!guide.hidden) {
         const sameRoof =
@@ -181,7 +184,10 @@ export function attachGestures(
         stroke.draft =
           edit(stroke.draft, hit.id, tool, hit.point) ?? stroke.draft
     } else if (mode === 'waiting') trace(start)
-    else if (!tap) trace(to)
+    else if (!tap) {
+      trace(to)
+      if (stroke instanceof Neighborhood) stroke.finish()
+    }
     const { draft } = stroke
     release()
     if (draft !== settings().city) {

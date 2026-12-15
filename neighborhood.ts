@@ -29,7 +29,8 @@ function nearDeck(span: Link, x: number, z: number, margin: number) {
 
 // Test the width of the paving too. A canal cut later can break a street
 // without disturbing the lots or leaving stepping stones over the water.
-function dry(city: City, a: Point, b: Point) {
+export const roadWidth = 0.46
+function dry(city: City, a: Point, b: Point, width = 0.22) {
   const dx = b[0] - a[0],
     dz = b[1] - a[1]
   const length = Math.hypot(dx, dz)
@@ -39,8 +40,9 @@ function dry(city: City, a: Point, b: Point) {
     const x = a[0] + (dx * i) / steps,
       z = a[1] + (dz * i) / steps
     const trunk = city[parcel(x, z)]?.[2]?.points
-    if (trunk?.some(([u, v]) => Math.hypot(x - u, z - v) < 0.15)) return false
-    for (const side of [-0.11, 0, 0.11]) {
+    if (trunk?.some(([u, v]) => Math.hypot(x - u, z - v) < width / 2))
+      return false
+    for (const side of [-width / 2, 0, width / 2]) {
       const u = x + (side * dz) / length,
         v = z - (side * dx) / length
       if (!groundAt(city, u, v) || !city[parcel(u, v)][3]) return false
@@ -49,7 +51,7 @@ function dry(city: City, a: Point, b: Point) {
   return true
 }
 
-export type Street = { end: Point; via?: Point }
+export type Street = { end: Point; via?: Point; deadEnd?: boolean }
 export type Streets = Map<string, Street[]>
 
 // At a tight turn, take the paving around the inside cottage. The same
@@ -81,15 +83,48 @@ function street(
       if (Math.hypot(x - p[0] - along * dx, z - p[1] - along * dz) < 0.49)
         return false
     }
-    return dry(city, p, q)
+    return dry(city, p, q, roadWidth)
   }
   if (clear(a, b)) return { end: b }
-  for (const offset of [0.32, -0.32, 0.59, -0.59, 0.82, -0.82]) {
-    const via: Point = [
-      (a[0] + b[0]) / 2 + ((b[1] - a[1]) * offset) / d,
-      (a[1] + b[1]) / 2 - ((b[0] - a[0]) * offset) / d,
-    ]
-    if (clear(a, via) && clear(via, b)) return { end: b, via }
+  // A tree near one end may need an earlier or later turn.
+  for (const t of [0.5, 0.33, 0.67])
+    for (const offset of [
+      0.2, -0.2, 0.36, -0.36, 0.52, -0.52, 0.71, -0.71, 0.9, -0.9,
+    ]) {
+      const via: Point = [
+        a[0] * (1 - t) + b[0] * t + ((b[1] - a[1]) * offset) / d,
+        a[1] * (1 - t) + b[1] * t - ((b[0] - a[0]) * offset) / d,
+      ]
+      if (clear(a, via) && clear(via, b)) return { end: b, via }
+    }
+}
+
+// Draw the growing end separately from the lots. Stop at the bank and
+// avoid laying a second centerline over a stretch we're retracing.
+function streetEnd(city: City, sites: Site[], a: Point, b: Point) {
+  const d = distance(a, b)
+  if (d < 0.08 || d > 2.25) return
+  for (const { lane } of sites) {
+    if (!lane || lane === a) continue
+    const length = distance(a, lane)
+    if (length > 2.25) continue
+    const dot =
+      (lane[0] - a[0]) * (b[0] - a[0]) + (lane[1] - a[1]) * (b[1] - a[1])
+    if (dot > 0.87 * d * length || distance(lane, b) < 0.52) return
+  }
+  const r = roadWidth / 2
+  for (let len = d; len >= 0.08; len -= 0.12) {
+    const x = a[0] + ((b[0] - a[0]) * len) / d,
+      z = a[1] + ((b[1] - a[1]) * len) / d
+    if (
+      !groundAt(city, x + r, z) ||
+      !groundAt(city, x - r, z) ||
+      !groundAt(city, x, z + r) ||
+      !groundAt(city, x, z - r)
+    )
+      continue
+    const edge = street(city, sites, a, [x, z])
+    if (edge) return { ...edge, deadEnd: true }
   }
 }
 
@@ -114,6 +149,9 @@ export function streets(city: City) {
       const edge = street(city, sites, a, b)
       if (edge) edges.push(edge)
     }
+    const end = city[id][3]?.site?.end
+    const tip = end && streetEnd(city, sites, a, end)
+    if (tip) edges.push(tip)
   }
   return links
 }
@@ -135,6 +173,7 @@ export class Neighborhood {
   private houses = 0
   private squares = 0
   private sites: (Site & { kind: Kind })[] = []
+  private foundations: Site[] = []
   private spans: Link[] = []
 
   constructor(city: City, tool: Building) {
@@ -146,6 +185,7 @@ export class Neighborhood {
         continue
       }
       if (kind === 'Land') continue
+      if (soil?.site) this.foundations.push(soil.site)
       const [x, z] = id.split(',').map(Number)
       this.sites.push({ kind, ...(soil?.site ?? { x, z, angle: 0 }) })
     }
@@ -177,6 +217,27 @@ export class Neighborhood {
     }
     this.previous = to
     this.remaining -= length
+  }
+
+  // The live tip is cheap to redraw as the pointer moves. Only publish
+  // it to the city once, when the user lets go.
+  tip() {
+    if (!this.lastBuilt || !this.previous) return
+    const start = this.draft[this.lastBuilt][3]?.site?.lane
+    if (!start) return
+    const edge = streetEnd(this.draft, this.foundations, start, this.previous)
+    if (edge) return { start, edge }
+  }
+
+  finish() {
+    const tip = this.tip()
+    if (!this.lastBuilt || !tip) return
+    const [kind, n, grove, soil] = this.draft[this.lastBuilt]
+    const site = { ...soil!.site!, end: tip.edge.end }
+    this.draft = {
+      ...this.draft,
+      [this.lastBuilt]: [kind, n, grove, { ...soil!, site }],
+    }
   }
 
   private place(lane: Point, nx: number, nz: number) {
@@ -269,7 +330,7 @@ export class Neighborhood {
       if (sign)
         for (const offset of [0, 0.4, -0.4]) {
           if (offset && random() > 0.46) continue
-          const depth = sign * (0.41 + random() * 0.29)
+          const depth = sign * (0.59 + random() * 0.29)
           const u = x - depth * nx + offset * nz,
             v = z - depth * nz - offset * nx
           const neighbor = next[parcel(u, v)]
@@ -283,6 +344,7 @@ export class Neighborhood {
       this.draft = next
       this.lastBuilt = id
       this.sites.push({ ...site, kind })
+      this.foundations.push(site)
       this.count++
       if (kind === 'House') this.houses++
       if (court && !tower) this.squares++

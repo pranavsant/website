@@ -2,7 +2,7 @@ import { campus } from './campus'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { key, groundAt, type City } from './city'
-import type { Street } from './neighborhood'
+import { roadWidth, type Street } from './neighborhood'
 const cube = new T.BoxGeometry().toNonIndexed(),
   ball = new T.DodecahedronGeometry(0.5)
 const cylinder = (top: number, n = 12) =>
@@ -580,6 +580,54 @@ export class Model {
         )
     })
   }
+  // Cream curbs sit below the asphalt so intersecting pieces join cleanly
+  // at corners. Keep doorways connected by the narrower stone paths.
+  junction(x: number, z: number) {
+    this.add(round, cream, x, 0.004, z, roadWidth, 0.014, roadWidth)
+    this.add(
+      round,
+      '#596977',
+      x,
+      0.01,
+      z,
+      roadWidth - 0.1,
+      0.012,
+      roadWidth - 0.1,
+    )
+  }
+  street(x: number, z: number, { end, via, deadEnd }: Street) {
+    const segment = (a: number, b: number, c: number, d: number) => {
+      const length = Math.hypot(c - a, d - b)
+      this.local(
+        (a + c) / 2 - x,
+        0,
+        (b + d) / 2 - z,
+        Math.atan2(c - a, d - b),
+        () => {
+          this.box(cream, 0, 0.004, 0, roadWidth, 0.014, length)
+          this.box('#596977', 0, 0.01, 0, roadWidth - 0.1, 0.012, length)
+          for (let z = 0.1; z < length - 0.02; z += 0.37) {
+            const dash = Math.min(0.17, length - z)
+            this.box(
+              '#fff4c1',
+              0,
+              0.018,
+              z + (dash - length) / 2,
+              0.025,
+              0.003,
+              dash,
+            )
+          }
+        },
+      )
+    }
+    if (via) {
+      segment(x, z, ...via)
+      this.junction(via[0] - x, via[1] - z)
+    }
+    segment(via?.[0] ?? x, via?.[1] ?? z, ...end)
+    if (deadEnd) this.junction(end[0] - x, end[1] - z)
+  }
 }
 export function lot(city: City, x: number, z: number, links?: Street[]) {
   const [kind, n, grove, ground] = city[key(x, z)],
@@ -604,18 +652,8 @@ export function lot(city: City, x: number, z: number, links?: Street[]) {
       const [a, b] = lane
       m.local(a - x, 0, b - z, 0, () => {
         m.path(u - a, v - b, 0, 0.38)
-        for (const {
-          end: [c, d],
-          via,
-        } of links) {
-          const [e, f] = via ?? lane
-          if (via) m.path(e - a, f - b)
-          m.local(e - a, 0, f - b, 0, () => {
-            m.path(c - e, d - f)
-            if (via) m.add(round, '#efd6ac', 0, 0.01, 0, 0.25, 0.012, 0.25)
-          })
-        }
-        m.add(round, '#f5ddb4', 0, 0.01, 0, 0.32, 0.012, 0.32)
+        for (const edge of links) m.street(a, b, edge)
+        m.junction(0, 0)
       })
     }
     m.local(u - x, 0.025, v - z, angle, () => {

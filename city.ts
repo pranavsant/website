@@ -24,7 +24,15 @@ export type Point = [number, number]
 export type Grove = { garden: boolean; island?: boolean; points: Point[] }
 // A painted street meets the front walk at lane. Individual lots can
 // still face the water, including those in older saves.
-export type Site = { x: number; z: number; angle: number; lane?: Point }
+export type Site = {
+  x: number
+  z: number
+  angle: number
+  lane?: Point
+  // A drag may end between lots. Store only the tip, then recheck the
+  // ground whenever paths are rebuilt (including after a canal cut).
+  end?: Point
+}
 export type Link = Site & { length: number }
 export type Ground = { rows: number[]; site?: Site; link?: Link }
 export type City = Record<string, [Kind, number, (Grove | null)?, Ground?]>

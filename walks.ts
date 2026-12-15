@@ -131,7 +131,8 @@ export function footpaths(city: City, lanes = streets(city)) {
   }
   for (const [id, edges] of lanes) {
     const start = at(...city[id][3]!.site!.lane!)
-    for (const { end, via } of edges) {
+    for (const { end, via, deadEnd } of edges) {
+      if (deadEnd) continue
       const corner = via ? node(...via) : start
       if (via) link(start, corner)
       link(corner, at(...end))

@@ -20,8 +20,8 @@ import {
   water,
 } from './sea'
 import * as T from 'three'
-import { lot } from './models'
-import { streets } from './neighborhood'
+import { lot, Model } from './models'
+import { streets, type Street } from './neighborhood'
 import {
   levelLimits,
   buildingSite,
@@ -282,6 +282,16 @@ export function draw(next: City, changed?: string, preview = false) {
       ),
     )
   const growing = new Map<string, number>()
+  const sameLot = (id: string) => {
+    const site = old[id]?.[3]?.site
+    return (
+      site &&
+      (site === next[id]?.[3]?.site ||
+        (site.lane && site.lane === next[id]?.[3]?.site?.lane)) &&
+      old[id][0] === next[id][0] &&
+      old[id][1] === next[id][1]
+    )
+  }
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]
@@ -290,10 +300,12 @@ export function draw(next: City, changed?: string, preview = false) {
     if (
       old[id] === next[id] &&
       before?.length === after?.length &&
-      !before?.some(({ end, via }, i) => {
+      !before?.some(({ end, via, deadEnd }, i) => {
         const next = after?.[i]
         return (
-          end !== next?.end ||
+          end[0] !== next?.end[0] ||
+          end[1] !== next.end[1] ||
+          deadEnd !== next.deadEnd ||
           via?.[0] !== next.via?.[0] ||
           via?.[1] !== next.via?.[1]
         )
@@ -303,13 +315,7 @@ export function draw(next: City, changed?: string, preview = false) {
       continue
     // A new neighbor can extend the pavement on a still-growing lot.
     // Rebuild the mesh without snapping its roof to full height.
-    if (
-      m.userData.start !== undefined &&
-      old[id][3]?.site &&
-      old[id][3]?.site === next[id]?.[3]?.site &&
-      old[id][0] === next[id][0] &&
-      old[id][1] === next[id][1]
-    )
+    if (m.userData.start !== undefined && sameLot(id))
       growing.set(id, m.userData.start)
     scene.remove(m)
     m.geometry.dispose()
@@ -326,6 +332,7 @@ export function draw(next: City, changed?: string, preview = false) {
     if (growing.has(id)) m.userData.start = growing.get(id)
     else if (
       changed &&
+      !sameLot(id) &&
       (changed === id || !old[id] || old[id][0] === 'Land') &&
       !(old[id]?.[0] === 'Trees' && city[id][0] === 'Trees') &&
       !reduced.matches
@@ -345,7 +352,10 @@ export function draw(next: City, changed?: string, preview = false) {
     scene.add(m)
     lots.set(id, m)
   }
-  life.layout(city, lots, docks, paths)
+  // New streets only add to the map. Replan pedestrian and boat trips
+  // once on release instead of doing it on the critical preview frame.
+  if (!preview || !changed || !city[changed]?.[3]?.site)
+    life.layout(city, lots, docks, paths)
   viewChanged = true
   renderer.shadowMap.needsUpdate = true
   hide()
@@ -407,7 +417,23 @@ export function endPicking() {
   surfaces = undefined
   hide()
 }
+let roadTip: T.Mesh | undefined
+export function showRoadTip({ start, edge }: { start: Point; edge: Street }) {
+  const m = new Model()
+  m.street(...start, edge)
+  roadTip = m.mesh(mat)
+  roadTip.position.set(start[0], 0, start[1])
+  roadTip.castShadow = false
+  scene.add(roadTip)
+  viewChanged = true
+}
 export function hide() {
+  if (roadTip) {
+    scene.remove(roadTip)
+    roadTip.geometry.dispose()
+    roadTip = undefined
+    viewChanged = true
+  }
   ring.rotation.y = 0
   ring.visible = circle.visible = false
   for (const item of footprint) item.visible = false
