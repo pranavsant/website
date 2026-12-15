@@ -530,6 +530,17 @@ canvas {
     bottom: 225px;
   }
 }
+@media (min-width: 651px) and (max-width: 760px), (max-width: 360px) {
+  #brush span {
+    font-size: 12px;
+    max-width: 118px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+  #hint:after {
+    font-size: 11px;
+  }
+}
 @media (max-height: 540px) {
   #brush {
     bottom: 86px;

@@ -25,6 +25,17 @@ import { attachGestures } from './gestures'
 import { initial, type City, type Kind } from './city'
 import { icons } from './tools'
 
+const tips: Record<string, string> = {
+  House:
+    'Click for a house. Hold, then drag to draw or extend a residential road (1)',
+  Tower:
+    'Click for a clock tower. Hold, then drag for a road with towers and homes (2)',
+  Trees: 'Click to plant. Hold, then drag to grow a grove (3)',
+  Land: 'Click to add land. Hold, then drag to extend the shore (8)',
+  Water: 'Click to dig. Hold, then drag to cut a channel (4)',
+  Bridge: 'Click the water between two shores to bridge them (5)',
+  Erase: 'Click to remove a layer. Hold, then drag to erase an area (6)',
+}
 const button = (id: string, title: string, icon: string) =>
   `<button id="${id}" title="${title}" aria-label="${title}"><i data-lucide="${icon}"></i></button>`
 document.body.insertAdjacentHTML(
@@ -42,13 +53,13 @@ ${button('help', 'How to play', 'circle-help')}
 <span>Brush size</span>
 ${['Small', 'Medium', 'Large'].map((name, i) => `<button aria-label="${name} brush" title="${name} brush" aria-pressed="${i === 0}"><i style="width:${8 + i * 5}px"></i></button>`).join('')}
 </div>
-<div id="hint"><span><i data-lucide="mouse-pointer-2"></i>Click to build</span><span><i data-lucide="move-horizontal"></i>Drag to rotate</span><span><i data-lucide="timer"></i><span id="paint-hint"></span></span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
+<div id="hint"><span><i data-lucide="mouse-pointer-2"></i><span id="click-hint"></span></span><span><i data-lucide="move-horizontal"></i>Drag to rotate</span><span><i data-lucide="timer"></i><span id="paint-hint"></span></span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
 <div class="panel" id="palette" role="group" aria-label="Building tools">${Object.entries(
     icons,
   )
     .map(
       ([tool, svg], i) =>
-        `<button aria-pressed="${!i}" data-tool="${tool}"><svg aria-hidden="true" viewBox="0 0 48 48">${svg}</svg>${tool}</button>`,
+        `<button aria-pressed="${!i}" data-tool="${tool}" title="${tips[tool]}"><svg aria-hidden="true" viewBox="0 0 48 48">${svg}</svg>${tool}</button>`,
     )
     .join(
       '',
@@ -213,9 +224,11 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Hold until the ring fills, then drag across open ground or sea. <strong>House</strong> grows a street with gardens and tiny squares. <strong>Tower</strong> spaces out clock towers with smaller homes in between. Undo reverses the whole stroke.</p>
-    <p>Tap to place one building or add a floor. Houses have 7 levels and towers have 4. Tap again at the top to return to level 1.</p>
-    <p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. Tap a roof to dig under it, or hold and drag to cut a canal through town. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Drag to rotate. Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
+    `<p>Tap with <strong>House</strong> or <strong>Tower</strong> to place one building. Tap a matching roof to add a floor. Houses cycle through 7 levels and towers through 4.</p>
+    <p><strong>Draw a road.</strong> Hold on open land or water until the first lot appears, then drag. House adds homes, gardens and squares. Tower mixes clock towers with smaller homes.</p>
+    <p><strong>Extend a road.</strong> Hold either tool at a road end, then drag outward. Undo removes just the last stroke. On a narrow shore, widen the bank with Land first.</p>
+    <p>Hold, then drag with <strong>Land</strong> to grow an island or <strong>Trees</strong> to plant a grove. Start near the shore to join it. <strong>Water</strong> cuts channels, even through buildings. <strong>Erase</strong> removes one layer per pass. Use the dots or [ and ] to change brush size.</p>
+    <p>Tap the water between two shores with <strong>Bridge</strong> to span a gap of up to five tiles.</p><p>Drag to rotate. Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
@@ -240,12 +253,29 @@ function selectSize(index: number) {
   hide()
 }
 brushButtons.forEach((b, i) => (b.onclick = () => selectSize(i)))
-function showBuildingHint() {
-  const action = tool === 'Tower' ? 'build a skyline' : 'grow a street'
-  $('paint-hint').textContent = 'Hold and drag to ' + action
-  $('hint').dataset.mobile = 'Tap to build · Drag to rotate · Hold to ' + action
+const brushActions: Partial<Record<Kind, string>> = {
+  Trees: 'plant trees',
+  Land: 'add land',
+  Water: 'cut a channel',
+  Erase: 'erase',
 }
-showBuildingHint()
+function showToolHint() {
+  if (tool === 'Hand') return
+  const action = brushActions[tool]
+  if (action) {
+    $('brush').querySelector('span')!.textContent =
+      'Hold, then drag to ' + action
+    return
+  }
+  const tower = tool === 'Tower'
+  const building = tower ? 'a tower' : 'a house'
+  $('click-hint').textContent =
+    tool === 'Bridge' ? 'Click a gap to bridge it' : 'Click for ' + building
+  $('paint-hint').textContent = 'Hold, then drag to draw or extend a road'
+  $('hint').dataset.mobile =
+    'Tap for ' + building + ' · Drag to rotate · Hold + drag for roads'
+}
+showToolHint()
 const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-tool]')]
 buttons.forEach(
   (b) =>
@@ -254,7 +284,7 @@ buttons.forEach(
       tool = b.dataset.tool as typeof tool
       document.body.classList.toggle('hand', tool === 'Hand')
       document.body.classList.toggle('bridge', tool === 'Bridge')
-      showBuildingHint()
+      showToolHint()
       const size = sizes[tool]
       $('brush').hidden = size === undefined
       if (size !== undefined) selectSize(size)
