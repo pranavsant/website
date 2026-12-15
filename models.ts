@@ -660,6 +660,21 @@ export function lot(city: City, x: number, z: number, links?: Street[]) {
       // Stone plinth with a short entry walk.
       m.add(round, '#d7b085', 0, -0.088, 0, 0.918, 0.17, 0.918)
       m.add(round, '#f0d2a0', 0, -0.008, 0, 0.9, 0.025, 0.9)
+      if (kind === 'Glade') {
+        // A shaded bench faces the road, with a clear approach from the walk.
+        m.add(round, '#99b953', 0, 0.006, 0, 0.84, 0.019, 0.84)
+        m.box('#f1d6a8', 0, 0.018, 0.22, 0.2, 0.012, 0.45)
+        m.tree(-0.15, -0.19, 0.86 + r() * 0.23, false, r)
+        m.tree(0.22, -0.16, 0.74, true, r)
+        for (const side of [-1, 1]) {
+          m.box(iron, side * 0.12, 0.066, 0.04, 0.025, 0.11, 0.09)
+          m.add(ball, greens[2], side * 0.24, 0.08, 0.2, 0.22, 0.17, 0.2)
+          m.add(ball, '#ffb38b', side * 0.24, 0.17, 0.2, 0.08, 0.065, 0.08)
+        }
+        m.box(wood, 0, 0.12, 0.04, 0.36, 0.038, 0.115)
+        m.box(wood, 0, 0.197, -0.016, 0.36, 0.09, 0.027)
+        return
+      }
       if (kind === 'Fountain' || kind === 'Square') {
         m.plaza(kind === 'Fountain', false)
         return

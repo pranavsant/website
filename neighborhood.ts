@@ -223,7 +223,7 @@ export function nearestEnd(ends: RoadEnd[], to: Point) {
 }
 
 type Building = 'House' | 'Tower'
-type Stop = Building | 'Fountain' | 'Square'
+type Stop = Building | 'Fountain' | 'Square' | 'Glade'
 
 // A held drag sketches a street down its centerline. Sample by distance in
 // the world, independently of zoom, pointer event rate and grid crossings.
@@ -231,6 +231,7 @@ export class Neighborhood {
   tool: Building
   draft: City
   lastBuilt?: string
+  needsTowerSpace = false
   private join?: RoadEnd
   private moved = false
   private original: City
@@ -363,6 +364,7 @@ export class Neighborhood {
 
   private place(lane: Point, nx: number, nz: number) {
     const [x, z] = lane
+    this.needsTowerSpace = false
     const retry = 0.12
     const lot = this.draft[parcel(x, z)]
     if (Math.max(Math.abs(x), Math.abs(z)) > 13.9 || (lot && !lot[3]))
@@ -383,16 +385,24 @@ export class Neighborhood {
       if (site.kind === 'Tower' && d < (this.count ? 5.2 : 3.5)) tower = false
       if (site.kind === 'Fountain' && d < 4) nearFountain = true
     }
+    // A new road must start with the selected building. On a continued
+    // road, plazas and gardens can occupy the space between clock towers.
+    if (this.tool === 'Tower' && !tower && !this.lastBuilt) {
+      this.needsTowerSpace = true
+      return retry
+    }
     const random = sequence(Math.round(x * 71371 + z * 51787 + 98360))
     const court =
-      this.tool === 'Tower' ? this.count % 4 === 1 : this.count % 4 === 2
+      this.tool === 'Tower' ? this.count % 2 === 1 : this.count % 4 === 2
     const kind: Stop = tower
       ? 'Tower'
       : court
         ? nearFountain || this.squares % 2
           ? 'Square'
           : 'Fountain'
-        : 'House'
+        : this.tool === 'House'
+          ? 'House'
+          : 'Glade'
     const height = tower
       ? 1 + Math.floor(random() * 2)
       : kind === 'House'
@@ -421,14 +431,20 @@ export class Neighborhood {
       )
         continue
       if (
+        tower &&
+        this.sites.some(
+          (s) =>
+            s.kind === 'Tower' && Math.hypot(site.x - s.x, site.z - s.z) < 4,
+        )
+      ) {
+        this.needsTowerSpace = true
+        continue
+      }
+      if (
         this.sites.some(
           (s) =>
             Math.hypot(site.x - s.x, site.z - s.z) <
-              (tower && s.kind === 'Tower'
-                ? 4
-                : s.kind === 'Trees'
-                  ? 0.9
-                  : 1.24) ||
+              (s.kind === 'Trees' ? 0.9 : 1.24) ||
             (s.lane && distance(p, s.lane) < 0.65),
         )
       )
@@ -469,6 +485,7 @@ export class Neighborhood {
         continue
       this.draft = next
       this.lastBuilt = id
+      this.needsTowerSpace = false
       this.join = undefined
       this.sites.push({ ...site, kind })
       this.foundations.push(site)

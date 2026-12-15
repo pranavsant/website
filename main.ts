@@ -29,7 +29,7 @@ const tips: Record<string, string> = {
   House:
     'Click for a house. Hold, then drag to draw or extend a residential road (1)',
   Tower:
-    'Click for a clock tower. Hold, then drag for a road with towers and homes (2)',
+    'Click for a clock tower. Hold, then drag for a road with towers and gardens (2)',
   Trees: 'Click to plant. Hold, then drag to grow a grove (3)',
   Land: 'Click to add land. Hold, then drag to extend the shore (8)',
   Water: 'Click to dig. Hold, then drag to cut a channel (4)',
@@ -225,7 +225,7 @@ $('help').onclick = () =>
   modal(
     'Build your coast',
     `<p>Tap with <strong>House</strong> or <strong>Tower</strong> to place one building. Tap a matching roof to add a floor. Houses cycle through 7 levels and towers through 4.</p>
-    <p><strong>Draw a road.</strong> Hold on open land or water until the first lot appears, then drag. House adds homes, gardens and squares. Tower mixes clock towers with smaller homes.</p>
+    <p><strong>Draw a road.</strong> Hold on open land or water until the first lot appears, then drag. House adds homes, gardens and squares. Tower spaces out clock towers with gardens and plazas. If another tower is too close, drag farther away or tap to place just one tower.</p>
     <p><strong>Extend a road.</strong> Hold either tool at a road end, then drag outward. Undo removes just the last stroke. On a narrow shore, widen the bank with Land first.</p>
     <p>Hold, then drag with <strong>Land</strong> to grow an island or <strong>Trees</strong> to plant a grove. Start near the shore to join it. <strong>Water</strong> cuts channels, even through buildings. <strong>Erase</strong> removes one layer per pass. Use the dots or [ and ] to change brush size.</p>
     <p>Tap the water between two shores with <strong>Bridge</strong> to span a gap of up to five tiles.</p><p>Drag to rotate. Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,

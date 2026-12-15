@@ -132,7 +132,9 @@ export function attachGestures(
           ? 'Drag to extend this road'
           : sameRoof
             ? 'Release to change height'
-            : 'Drag to open land or water'
+            : stroke.needsTowerSpace
+              ? 'Drag farther from the other tower'
+              : 'Drag to open land or water'
         const half = guide.offsetWidth / 2 + 8
         guide.style.left =
           Math.max(half, Math.min(innerWidth - half, last[0])) + 'px'

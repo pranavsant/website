@@ -937,3 +937,43 @@ test('turning at a saved road end keeps both sides of the bend connected', () =>
     )
   }
 })
+
+test('a Tower hold near a landmark waits for room instead of substituting a house', () => {
+  const original = edit({}, '0,0', 'Tower')
+  const brush = new Neighborhood(original, 'Tower')
+  brush.extend([2, 0])
+  assert.equal(brush.needsTowerSpace, true)
+  assert.equal(brush.draft, original)
+  assert.equal(edit(original, '2,0', 'Tower')['2,0'][0], 'Tower')
+  brush.extend([5, 0])
+  assert.equal(brush.needsTowerSpace, false)
+  assert.equal(brush.draft[brush.lastBuilt][0], 'Tower')
+  assert.deepEqual(
+    streetLots(brush.draft).map((t) => t[0]),
+    ['Tower'],
+  )
+})
+
+test('tower roads and continuations use parks and squares between towers without adding homes', () => {
+  const first = new Neighborhood({}, 'Tower')
+  first.extend([0, 0])
+  first.extend([2, 0])
+  first.finish()
+  const prior = structuredClone(first.draft)
+  const site = prior[first.lastBuilt][3].site
+  const next = new Neighborhood(prior, 'Tower')
+  next.extend(site.end ?? site.lane)
+  assert.ok(next.resuming)
+  next.extend([12, 0])
+  next.finish()
+  const lots = streetLots(next.draft)
+  assert.equal(lots.filter(([kind]) => kind === 'House').length, 0)
+  assert.ok(lots.filter(([kind]) => kind === 'Tower').length >= 2)
+  assert.ok(lots.some(([kind]) => kind === 'Glade'))
+  assert.ok(
+    [...footpaths(next.draft).values()].some(
+      (n) => n.type === 'bench' && n.links.length,
+    ),
+  )
+  assert.deepEqual(first.draft, prior)
+})

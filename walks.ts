@@ -120,12 +120,13 @@ export function footpaths(city: City, lanes = streets(city)) {
     const [kind, , , soil] = city[id]
     const { x, z, angle, lane } = soil!.site!
     const square = kind === 'Square' || kind === 'Fountain'
-    const d = square ? 0.43 : 0.2
+    const bench = kind === 'Glade'
+    const d = bench ? 0.07 : square ? 0.43 : 0.2
     const entry = node(
       x + d * Math.sin(angle),
       z + d * Math.cos(angle),
-      square ? 'fountain' : 'door',
-      angle + Math.PI,
+      bench ? 'bench' : square ? 'fountain' : 'door',
+      bench ? angle : angle + Math.PI,
     )
     link(node(...lane!), entry)
   }
