@@ -151,6 +151,7 @@ export function attachGestures(
     const { draft } = stroke
     release()
     if (draft !== settings().city) {
+      if (!tap && levelLimits[tool]) document.body.classList.add('exploring')
       commit(draft, lastHit)
       if (building && lastHit) showLevel(lastHit)
     } else if (!tap && levelLimits[tool])

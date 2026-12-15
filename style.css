@@ -352,7 +352,7 @@ h2 {
     display: none;
   }
   #hint:after {
-    content: 'Tap to build · Drag to rotate · Hold to paint';
+    content: attr(data-mobile);
     font-size: 12px;
   }
 }

@@ -41,7 +41,7 @@ ${button('help', 'How to play', 'circle-help')}
 <span>Brush size</span>
 ${['Small', 'Medium', 'Large'].map((name, i) => `<button aria-label="${name} brush" title="${name} brush" aria-pressed="${i === 0}"><i style="width:${8 + i * 5}px"></i></button>`).join('')}
 </div>
-<div id="hint"><span><i data-lucide="mouse-pointer-2"></i>Click to build</span><span><i data-lucide="move-horizontal"></i>Drag to rotate</span><span><i data-lucide="timer"></i>Hold to paint</span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
+<div id="hint"><span><i data-lucide="mouse-pointer-2"></i>Click to build</span><span><i data-lucide="move-horizontal"></i>Drag to rotate</span><span><i data-lucide="timer"></i><span id="paint-hint"></span></span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
 <div class="panel" id="palette" role="group" aria-label="Building tools">${Object.entries(
     icons,
   )
@@ -212,7 +212,9 @@ $('about').onclick = () =>
 $('help').onclick = () =>
   modal(
     'Build your coast',
-    `<p>Tap to build or drag to rotate. To paint, hold until the ring fills, then drag. Undo reverses the whole stroke. Tap a house or tower again to add a floor. Houses have 7 levels and towers have 4. Tap again at the top to return to level 1.</p><p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. Tap a roof to dig under it, or hold and drag to cut a canal through town. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
+    `<p>Hold until the ring fills, then drag across open ground or sea. <strong>House</strong> grows a street with gardens and tiny squares. <strong>Tower</strong> spaces out clock towers with smaller homes in between. Undo reverses the whole stroke.</p>
+    <p>Tap to place one building or add a floor. Houses have 7 levels and towers have 4. Tap again at the top to return to level 1.</p>
+    <p>Paint islands with <strong>Land</strong>, then cut winding channels with <strong>Water</strong>. <strong>Erase</strong> removes one layer per pass. Tap a roof to dig under it, or hold and drag to cut a canal through town. Change brush size with the dots or [ and ].</p><p>Tap a channel up to five tiles wide with <strong>Bridge</strong> to connect its shores.</p><p>Drag to rotate. Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
@@ -237,6 +239,12 @@ function selectSize(index: number) {
   hide()
 }
 brushButtons.forEach((b, i) => (b.onclick = () => selectSize(i)))
+function showBuildingHint() {
+  const action = tool === 'Tower' ? 'build a skyline' : 'grow a street'
+  $('paint-hint').textContent = 'Hold and drag to ' + action
+  $('hint').dataset.mobile = 'Tap to build · Drag to rotate · Hold to ' + action
+}
+showBuildingHint()
 const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-tool]')]
 buttons.forEach(
   (b) =>
@@ -245,6 +253,7 @@ buttons.forEach(
       tool = b.dataset.tool as typeof tool
       document.body.classList.toggle('hand', tool === 'Hand')
       document.body.classList.toggle('bridge', tool === 'Bridge')
+      showBuildingHint()
       const size = sizes[tool]
       $('brush').hidden = size === undefined
       if (size !== undefined) selectSize(size)
