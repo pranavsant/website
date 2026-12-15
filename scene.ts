@@ -21,7 +21,7 @@ import {
 } from './sea'
 import * as T from 'three'
 import { lot, Model } from './models'
-import { streets, type Street } from './neighborhood'
+import { streets, roadEnds, nearestEnd, type Street } from './neighborhood'
 import {
   levelLimits,
   buildingSite,
@@ -239,6 +239,7 @@ function finishHome() {
 let city: City = {}
 let banks: City = {}
 let paths = streets(city)
+let ends = roadEnds(city, paths)
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 let previewingTerrain = false
 export function draw(next: City, changed?: string, preview = false) {
@@ -262,6 +263,7 @@ export function draw(next: City, changed?: string, preview = false) {
   banks = withTreeBanks(city)
   const priorPaths = paths
   paths = streets(city)
+  ends = roadEnds(city, paths)
   if (
     finishTerrain ||
     ids.some(
@@ -480,14 +482,30 @@ export function pick(
   const onPlane = ray.ray.intersectPlane(plane, ground)
   // Paths share a mesh with a building, sometimes two parcels away.
   // Clicking the paving should target the ground under the pointer.
-  if (onPlane && hit.point.y < 0.02 && city[id]?.[3]?.site?.lane)
-    id = key(Math.round(onPlane.x), Math.round(onPlane.z))
+  const road = hit.point.y < 0.02 && !!city[id]?.[3]?.site?.lane
+  if (onPlane && road) id = key(Math.round(onPlane.x), Math.round(onPlane.z))
   if (hit.object === water && onPlane) {
     const at = key(Math.round(onPlane.x), Math.round(onPlane.z))
     if (city[at]?.[3] || city[id]?.[3]) id = at
   }
   const [a, b] = id.split(',').map(Number)
   if (Math.max(Math.abs(a), Math.abs(b)) > 14) return
+  if (
+    levelLimits[tool] &&
+    onPlane &&
+    (road || hit.object === water || city[id]?.[0] === 'Trees')
+  ) {
+    const point: Point = [onPlane.x, onPlane.z]
+    const end = nearestEnd(ends, point)
+    if (end) {
+      if (show) {
+        circle.position.set(end.point[0], 0.03, end.point[1])
+        circle.scale.setScalar(0.3)
+        circle.visible = true
+      }
+      return { id, point, road: true }
+    }
+  }
   if (levelLimits[tool] && city[id]?.[3]) {
     const p = hit.object === water && onPlane ? onPlane : hit.point
     const point: Point = [p.x, p.z]

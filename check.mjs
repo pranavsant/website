@@ -297,6 +297,33 @@ try {
   const held = Object.values(await read()).filter((t) => t[3]?.site)
   assert.equal(held.length, 1)
   assert.equal(held[0][1], 1)
+  const island = await read()
+  const [hx, hz] = held[0][3].site.lane
+  const fit = framing(bounds(island), 1280, 800)
+  const project = (x, z) => [
+    640 +
+      (((x - fit.x) * Math.cos(0.59) - (z - fit.z) * Math.sin(0.59)) * 800) /
+        fit.span,
+    400 +
+      ((((x - fit.x) * Math.sin(0.59) + (z - fit.z) * Math.cos(0.59)) *
+        Math.sin(0.515) +
+        (fit.y - 0.015) * Math.cos(0.515)) *
+        800) /
+        fit.span,
+  ]
+  await settle(island)
+  await page.mouse.move(...project(hx, hz))
+  await hold()
+  assert.equal(
+    await page.locator('#build-guide').innerText(),
+    'Drag to extend this road',
+  )
+  await page.mouse.move(...project(hx + 0.7, hz))
+  await page.mouse.up()
+  const extended = Object.values(await read()).find((t) => t[3]?.site)?.[3].site
+  assert.ok(extended.end[0] > hx + 0.6)
+  await click('undo')
+  assert.deepEqual(await read(), island)
   await click('undo')
   await settle(start)
   await page.mouse.move(620, 350)

@@ -122,15 +122,17 @@ export function attachGestures(
     if (stroke instanceof Neighborhood) {
       const tip = stroke.tip()
       if (tip) showRoadTip(tip)
-      guide.hidden = !!stroke.lastBuilt
+      guide.hidden = !!stroke.lastBuilt && !(stroke.resuming && last === start)
       if (!guide.hidden) {
         const sameRoof =
           last === start &&
           pressed &&
           settings().city[pressed.id]?.[0] === stroke.tool
-        guide.textContent = sameRoof
-          ? 'Release to change height'
-          : 'Drag to open land or water'
+        guide.textContent = stroke.resuming
+          ? 'Drag to extend this road'
+          : sameRoof
+            ? 'Release to change height'
+            : 'Drag to open land or water'
         const half = guide.offsetWidth / 2 + 8
         guide.style.left =
           Math.max(half, Math.min(innerWidth - half, last[0])) + 'px'
@@ -154,7 +156,7 @@ export function attachGestures(
         // A tall roof can project over open water behind it. Never start
         // a new island back there while the user is holding the roof.
         const tile = pressed && stroke.draft[pressed.id]
-        if (!tile || tile[0] === 'Land') trace(start)
+        if (!tile || tile[0] === 'Land' || pressed?.road) trace(start)
       } else trace(start)
       preview()
     }, delay)
@@ -194,7 +196,7 @@ export function attachGestures(
       if (!tap && levelLimits[tool]) document.body.classList.add('exploring')
       commit(draft, lastHit)
       if (building && lastHit) showLevel(lastHit)
-    } else if (tap)
+    } else if (tap && !planted)
       toast(
         !lastHit
           ? 'Build closer to the island'

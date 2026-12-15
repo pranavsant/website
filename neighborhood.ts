@@ -182,6 +182,42 @@ export function streets(city: City) {
   return links
 }
 
+type RoadEnd = { id: string; lane: Point; point: Point }
+
+// Each edge belongs to one lot, so count both ends to find the possible
+// starts. Use visible caps, including those shortened by a canal cut.
+export function roadEnds(city: City, links: Streets) {
+  const degree = new Map<Point, number>()
+  for (const [id, edges] of links) {
+    const lane = city[id][3]!.site!.lane!
+    for (const { end, deadEnd } of edges) {
+      degree.set(lane, (degree.get(lane) ?? 0) + 1)
+      if (!deadEnd) degree.set(end, (degree.get(end) ?? 0) + 1)
+    }
+  }
+  const ends: RoadEnd[] = []
+  for (const [id, edges] of links) {
+    const lane = city[id][3]!.site!.lane!
+    const end = edges.find((e) => e.deadEnd)?.end
+    if (end || (degree.get(lane) ?? 0) <= 1)
+      ends.push({ id, lane, point: end ?? lane })
+  }
+  return ends
+}
+
+export function nearestEnd(ends: RoadEnd[], to: Point) {
+  let best = 0.65,
+    match: RoadEnd | undefined
+  for (const end of ends) {
+    const d = distance(end.point, to)
+    if (d < best) {
+      best = d
+      match = end
+    }
+  }
+  return match
+}
+
 type Building = 'House' | 'Tower'
 type Stop = Building | 'Fountain' | 'Square'
 
@@ -191,6 +227,8 @@ export class Neighborhood {
   tool: Building
   draft: City
   lastBuilt?: string
+  private join?: RoadEnd
+  private moved = false
   private original: City
   private previous?: Point
   private anchor!: Point
@@ -217,10 +255,26 @@ export class Neighborhood {
     }
   }
 
+  get resuming() {
+    return !!this.join
+  }
+
   extend(to: Point) {
     // Plant the first lot as soon as the hold completes. The street starts
     // at the pointer, with the front door facing it. No heading needed yet.
     if (!this.previous) {
+      if (this.foundations.some(({ lane }) => lane && distance(lane, to) < 3))
+        this.join = nearestEnd(
+          roadEnds(this.original, streets(this.original)),
+          to,
+        )
+      if (this.join) {
+        this.lastBuilt = this.join.id
+        this.previous = to
+        this.anchor = this.join.lane
+        this.remaining = Math.max(0.12, 1.4 - distance(this.anchor, to))
+        return
+      }
       this.previous = this.anchor = to
       this.remaining = this.place(to, 0, -1)
       return
@@ -228,6 +282,8 @@ export class Neighborhood {
     const from = this.previous
     const length = distance(from, to)
     if (!length) return
+    this.moved = true
+    if (this.join) this.extendBank(to, this.join.id, this.join.lane)
     const dx = (to[0] - from[0]) / length,
       dz = (to[1] - from[1]) / length
     while (this.remaining <= length) {
@@ -245,18 +301,43 @@ export class Neighborhood {
     this.remaining -= length
   }
 
+  // Carry the bank under the moving end until there is room for a lot.
+  // Only replace the previous cap once the extension is actually viable.
+  private extendBank(to: Point, id: string, lane: Point) {
+    const d = distance(lane, to)
+    const [kind, n, grove, soil] = this.draft[id]
+    const { end, ...site } = soil!.site!
+    if (d < 0.08 || d > 2.25 || (end && d <= distance(lane, end))) return
+    let next = this.draft
+    const dx = (to[0] - lane[0]) / d,
+      dz = (to[1] - lane[1]) / d
+    if (
+      !groundAt(next, to[0] + 0.4 * dx, to[1] + 0.4 * dz) &&
+      !this.spans.some((s) => nearDeck(s, ...to, 1.8))
+    )
+      next = sculpt(next, ...to, 0.78, true)
+    if (!end && next === this.draft) return
+    const edge = streetEnd(next, this.foundations, lane, to, true)
+    if (!edge || (end && distance(lane, edge.end) <= distance(lane, end)))
+      return
+    this.draft = end
+      ? { ...next, [id]: [kind, n, grove, { ...next[id][3]!, site }] }
+      : next
+  }
+
   // The live tip is cheap to redraw as the pointer moves. Only publish
   // it to the city once, when the user lets go.
   tip() {
-    if (!this.lastBuilt || !this.previous) return
+    if (!this.lastBuilt || !this.previous || !this.moved) return
     const start = this.draft[this.lastBuilt][3]?.site?.lane
-    if (!start) return
+    if (!start || (this.resuming && this.draft[this.lastBuilt][3]?.site?.end))
+      return
     const edge = streetEnd(
       this.draft,
       this.foundations,
       start,
       this.previous,
-      this.count === 1,
+      this.count === 1 || this.resuming,
     )
     if (edge) return { start, edge }
   }
@@ -279,7 +360,9 @@ export class Neighborhood {
     if (Math.max(Math.abs(x), Math.abs(z)) > 13.9 || (lot && !lot[3]))
       return retry
     // Keep earlier work intact, including the banks and decks of bridges.
-    const offshore = !groundAt(this.original, x, z)
+    const offshore =
+      !groundAt(this.original, x, z) ||
+      (this.join && distance(this.join.lane, lane) <= 2.25)
     if (this.spans.some((s) => nearDeck(s, x, z, offshore ? 1.8 : 0.15)))
       return retry
     let tower = this.tool === 'Tower'
@@ -367,6 +450,7 @@ export class Neighborhood {
         }
       this.draft = next
       this.lastBuilt = id
+      this.join = undefined
       this.sites.push({ ...site, kind })
       this.foundations.push(site)
       this.count++

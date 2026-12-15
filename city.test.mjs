@@ -861,3 +861,47 @@ test('trees and streets extend into the wet part of a painted parcel', () => {
     for (let i = 0; i <= 16; i++) assert.ok(groundAt(city, i / 16, 0))
   assert.deepEqual(land.draft, before)
 })
+
+test('a saved road can continue from its cap, including across the old shoreline', () => {
+  for (const tool of ['House', 'Tower'])
+    for (const length of [0.65, 1.6, 3.4, 5.5]) {
+      const first = new Neighborhood({}, tool)
+      first.extend([0, 0])
+      first.extend([length, 0])
+      first.finish()
+      const city = structuredClone(first.draft)
+      const { lane, end } = city[first.lastBuilt][3].site
+      const [x, z] = end ?? lane
+      const next = new Neighborhood(city, tool)
+      next.extend([x + 0.06, z])
+      assert.ok(next.resuming)
+      assert.equal(next.draft, city)
+      for (let j = 1; j <= 40; j++) next.extend([x + j / 10, z])
+      next.finish()
+      const roads = streets(next.draft)
+      assert.ok(roads.size > streets(city).size)
+      assert.equal(
+        [...roads.values()].flat().filter((e) => !e.deadEnd).length,
+        roads.size - 1,
+      )
+      for (let i = 0; i <= 60; i++)
+        assert.ok(groundAt(next.draft, x + i / 20, z))
+      assert.deepEqual(first.draft, city)
+    }
+})
+
+test('a short continuation moves the cap without creating a second road or lot', () => {
+  const city = paintStreet({}, 'House', [[0, 0]])
+  const brush = new Neighborhood(city, 'House')
+  brush.extend([0, 0])
+  brush.extend([0.5, 0])
+  brush.finish()
+  const next = new Neighborhood(brush.draft, 'House')
+  next.extend([0.5, 0])
+  next.extend([0.9, 0])
+  next.finish()
+  assert.deepEqual([...streets(next.draft).values()].flat(), [
+    { end: [0.9, 0], deadEnd: true },
+  ])
+  assert.equal(streetLots(next.draft).length, 1)
+})
