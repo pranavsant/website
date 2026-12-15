@@ -1,7 +1,8 @@
 import { campus } from './campus'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { key, groundAt, type City, type Point } from './city'
+import { key, groundAt, type City } from './city'
+import type { Street } from './neighborhood'
 const cube = new T.BoxGeometry().toNonIndexed(),
   ball = new T.DodecahedronGeometry(0.5)
 const cylinder = (top: number, n = 12) =>
@@ -580,7 +581,7 @@ export class Model {
     })
   }
 }
-export function lot(city: City, x: number, z: number, links?: Point[]) {
+export function lot(city: City, x: number, z: number, links?: Street[]) {
   const [kind, n, grove, ground] = city[key(x, z)],
     m = new Model(),
     r = random(x, z)
@@ -603,7 +604,17 @@ export function lot(city: City, x: number, z: number, links?: Point[]) {
       const [a, b] = lane
       m.local(a - x, 0, b - z, 0, () => {
         m.path(u - a, v - b, 0, 0.38)
-        for (const [c, d] of links) m.path(c - a, d - b)
+        for (const {
+          end: [c, d],
+          via,
+        } of links) {
+          const [e, f] = via ?? lane
+          if (via) m.path(e - a, f - b)
+          m.local(e - a, 0, f - b, 0, () => {
+            m.path(c - e, d - f)
+            if (via) m.add(round, '#efd6ac', 0, 0.01, 0, 0.25, 0.012, 0.25)
+          })
+        }
         m.add(round, '#f5ddb4', 0, 0.01, 0, 0.32, 0.012, 0.32)
       })
     }

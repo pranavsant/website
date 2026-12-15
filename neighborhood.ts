@@ -3,6 +3,7 @@ import {
   groundAt,
   key,
   plant,
+  resolution,
   sculpt,
   type City,
   type Kind,
@@ -32,10 +33,13 @@ function dry(city: City, a: Point, b: Point) {
   const dx = b[0] - a[0],
     dz = b[1] - a[1]
   const length = Math.hypot(dx, dz)
-  const steps = Math.ceil(length * 16)
+  if (!length) return false
+  const steps = Math.ceil(length * resolution)
   for (let i = 0; i <= steps; i++) {
     const x = a[0] + (dx * i) / steps,
       z = a[1] + (dz * i) / steps
+    const trunk = city[parcel(x, z)]?.[2]?.points
+    if (trunk?.some(([u, v]) => Math.hypot(x - u, z - v) < 0.15)) return false
     for (const side of [-0.11, 0, 0.11]) {
       const u = x + (side * dz) / length,
         v = z - (side * dx) / length
@@ -45,9 +49,52 @@ function dry(city: City, a: Point, b: Point) {
   return true
 }
 
-// Join nearby porches, including different strokes that meet. Drop the
-// long side of each triangle so a bend doesn't fill up with shortcuts.
-// Each segment belongs to just one lot, both for rendering and walking.
+export type Street = { end: Point; via?: Point }
+export type Streets = Map<string, Street[]>
+
+// At a tight turn, take the paving around the inside cottage. The same
+// elbow is used for the visible path and for the pedestrians' route.
+function street(
+  city: City,
+  sites: Site[],
+  a: Point,
+  b: Point,
+): Street | undefined {
+  const d = distance(a, b)
+  if (!d || d > 2.25) return
+  // Drop the long side of a triangle to avoid paving across every bend.
+  if (
+    sites.some(
+      ({ lane }) => lane && distance(a, lane) < d && distance(b, lane) < d,
+    )
+  )
+    return
+  function clear(p: Point, q: Point) {
+    const length = distance(p, q)
+    const dx = (q[0] - p[0]) / length,
+      dz = (q[1] - p[1]) / length
+    for (const { x, z } of sites) {
+      const along = Math.max(
+        0,
+        Math.min(length, (x - p[0]) * dx + (z - p[1]) * dz),
+      )
+      if (Math.hypot(x - p[0] - along * dx, z - p[1] - along * dz) < 0.49)
+        return false
+    }
+    return dry(city, p, q)
+  }
+  if (clear(a, b)) return { end: b }
+  for (const offset of [0.32, -0.32, 0.59, -0.59, 0.82, -0.82]) {
+    const via: Point = [
+      (a[0] + b[0]) / 2 + ((b[1] - a[1]) * offset) / d,
+      (a[1] + b[1]) / 2 - ((b[0] - a[0]) * offset) / d,
+    ]
+    if (clear(a, via) && clear(via, b)) return { end: b, via }
+  }
+}
+
+// Join nearby porches, including different strokes that meet. Each
+// connection belongs to just one lot for both rendering and walking.
 export function streets(city: City) {
   const stops = new Map<string, Point>()
   const sites: Site[] = []
@@ -58,26 +105,14 @@ export function streets(city: City) {
     if (site.lane && dry(city, [site.x, site.z], site.lane))
       stops.set(id, site.lane)
   }
-  const links = new Map<string, Point[]>()
+  const links: Streets = new Map()
   for (const [id, a] of stops) {
-    const edges: Point[] = []
+    const edges: Street[] = []
     links.set(id, edges)
     for (const [other, b] of stops) {
       if (other <= id) continue
-      const d = distance(a, b)
-      if (d > 2.25 || !dry(city, a, b)) continue
-      const dx = (b[0] - a[0]) / d,
-        dz = (b[1] - a[1]) / d
-      const blocked = sites.some(({ x, z, lane }) => {
-        if (lane && distance(a, lane) < d && distance(b, lane) < d) return true
-        const projection = (x - a[0]) * dx + (z - a[1]) * dz
-        return (
-          projection > 0 &&
-          projection < d &&
-          Math.abs((x - a[0]) * dz - (z - a[1]) * dx) < 0.47
-        )
-      })
-      if (!blocked) edges.push(b)
+      const edge = street(city, sites, a, b)
+      if (edge) edges.push(edge)
     }
   }
   return links
@@ -187,7 +222,9 @@ export class Neighborhood {
       : this.draft
     const side = [1, -1, -1, 1, -1, 1][this.count % 6]
     const setback = tower ? 0.76 : 0.61 + random() * 0.14
-    for (const sign of [side, -side]) {
+    // On a very narrow painted shore there may be room for the cottage
+    // alone. Let that lot face the water without widening the bank.
+    for (const sign of offshore ? [side, -side] : [side, -side, 0]) {
       const target: Point = [x + sign * nx * setback, z + sign * nz * setback]
       const id = parcel(...target)
       const tile = grown[id]
@@ -198,8 +235,7 @@ export class Neighborhood {
       if (
         this.spans.some((s) => nearDeck(s, site.x, site.z, 0.48)) ||
         distance(p, target) > 0.22 ||
-        distance(p, lane) < 0.52 ||
-        !dry(grown, p, lane)
+        (sign && (distance(p, lane) < 0.52 || !dry(grown, p, lane)))
       )
         continue
       if (
@@ -211,26 +247,29 @@ export class Neighborhood {
         )
       )
         continue
-      site.angle = Math.atan2(x - site.x, z - site.z)
-      site.lane = lane
+      if (sign) {
+        site.angle = Math.atan2(x - site.x, z - site.z)
+        site.lane = lane
+      }
       const next: City = {
         ...grown,
         [id]: [kind, height, null, { ...tile[3], site }],
       }
       // Give the opposite side a garden. These are ordinary, erasable trees.
-      for (const offset of [0, 0.4, -0.4]) {
-        if (offset && random() > 0.46) continue
-        const depth = sign * (0.41 + random() * 0.29)
-        const u = x - depth * nx + offset * nz,
-          v = z - depth * nz - offset * nx
-        const neighbor = next[parcel(u, v)]
-        if (
-          neighbor?.[3] &&
-          neighbor[0] !== 'Bridge' &&
-          !this.original[parcel(u, v)]?.[2]
-        )
-          plant(next, u, v)
-      }
+      if (sign)
+        for (const offset of [0, 0.4, -0.4]) {
+          if (offset && random() > 0.46) continue
+          const depth = sign * (0.41 + random() * 0.29)
+          const u = x - depth * nx + offset * nz,
+            v = z - depth * nz - offset * nx
+          const neighbor = next[parcel(u, v)]
+          if (
+            neighbor?.[3] &&
+            neighbor[0] !== 'Bridge' &&
+            !this.original[parcel(u, v)]?.[2]
+          )
+            plant(next, u, v)
+        }
       this.draft = next
       this.lastBuilt = id
       this.sites.push({ ...site, kind })

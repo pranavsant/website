@@ -3,7 +3,8 @@ import { walkers, type Pose } from './walks'
 import * as T from 'three'
 import { boat, Model } from './models'
 import { sailingCourse, flight } from './routes'
-import type { City, Point } from './city'
+import type { City } from './city'
+import type { Streets } from './neighborhood'
 
 const blue = '#154e8e',
   gold = '#ffba18',
@@ -193,7 +194,7 @@ export function createLife(scene: T.Scene, mat: T.Material) {
     city: City,
     lots: Map<string, T.Mesh>,
     docks: { x: number; z: number }[],
-    lanes: Map<string, Point[]>,
+    lanes: Streets,
   ) {
     lastTime = -1
     people.layout(city, lanes)

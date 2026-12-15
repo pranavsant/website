@@ -131,7 +131,11 @@ export function footpaths(city: City, lanes = streets(city)) {
   }
   for (const [id, edges] of lanes) {
     const start = at(...city[id][3]!.site!.lane!)
-    for (const p of edges) link(start, at(...p))
+    for (const { end, via } of edges) {
+      const corner = via ? node(...via) : start
+      if (via) link(start, corner)
+      link(corner, at(...end))
+    }
   }
   return nodes
 }
@@ -235,7 +239,14 @@ export function walkers() {
     )
     for (const w of groups) {
       if (w.trip)
-        w.retiring = w.trip.nodes.some((n) => graph.get(n.id)?.type !== n.type)
+        w.retiring = w.trip.nodes.some((n, i, route) => {
+          const current = graph.get(n.id)
+          return (
+            current?.type !== n.type ||
+            (i > 0 &&
+              !current.links.some((next) => next.id === route[i - 1].id))
+          )
+        })
     }
   }
 

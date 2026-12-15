@@ -687,16 +687,52 @@ test('cutting a lane removes the crossing from paving and walking routes', () =>
     [0, 0],
     [3, 0],
   ])
-  const [[id, [end]]] = [...streets(city)].filter(([, edges]) => edges.length)
+  const [[id, [{ end }]]] = [...streets(city)].filter(
+    ([, edges]) => edges.length,
+  )
   const [x, z] = city[id][3].site.lane
   const point = [(x + end[0]) / 2, (z + end[1]) / 2]
   const cut = new Stroke(city, 'Water')
   cut.stamp(point.map(Math.round).join(','), point)
   assert.equal(groundAt(cut.draft, ...point), false)
   assert.equal(streetLots(cut.draft).length, streetLots(city).length)
-  assert.ok(!streets(cut.draft).get(id)?.includes(end))
+  assert.ok(
+    !streets(cut.draft)
+      .get(id)
+      ?.some((edge) => edge.end === end),
+  )
   const paths = footpaths(cut.draft)
   assert.ok(
     !paths.get([x, z].join(','))?.links.some((n) => n.id === end.join(',')),
   )
+})
+
+test('a sharp bend carries both paving and pedestrians around the corner lot', () => {
+  const bend = paintStreet({}, 'House', [
+    [0, 0],
+    [2.8, 0],
+    [3.1, 4],
+  ])
+  const lanes = streets(bend)
+  const edges = [...lanes.values()].flat()
+  assert.equal(edges.length, lanes.size - 1)
+  const turn = edges.find((edge) => edge.via)
+  assert.ok(turn)
+  const corner = footpaths(bend).get(turn.via.join(','))
+  assert.equal(corner.links.length, 2)
+  assert.ok(corner.links.some((n) => n.id === turn.end.join(',')))
+})
+
+test('a narrow painted spit can take cottages without adding land or paving the sea', () => {
+  const land = new Stroke({}, 'Land')
+  for (let i = 0; i <= 64; i++) land.stamp(Math.round(i / 8) + ',0', [i / 8, 0])
+  const built = paintStreet(land.draft, 'House', [
+    [0, 0],
+    [8, 0],
+  ])
+  assert.ok(streetLots(built).filter((t) => t[0] === 'House').length >= 2)
+  assert.deepEqual(Object.keys(built), Object.keys(land.draft))
+  for (const id of Object.keys(built))
+    assert.equal(built[id][3].rows, land.draft[id][3].rows)
+  assert.equal(streets(built).size, 0)
 })

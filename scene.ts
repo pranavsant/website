@@ -289,7 +289,14 @@ export function draw(next: City, changed?: string, preview = false) {
     if (
       old[id] === next[id] &&
       before?.length === after?.length &&
-      !before?.some((p, i) => p !== after?.[i]) &&
+      !before?.some(({ end, via }, i) => {
+        const next = after?.[i]
+        return (
+          end !== next?.end ||
+          via?.[0] !== next.via?.[0] ||
+          via?.[1] !== next.via?.[1]
+        )
+      }) &&
       (next[id][2]?.island || edges.every((k) => previous[k] === banks[k]))
     )
       continue
