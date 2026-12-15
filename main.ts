@@ -36,6 +36,7 @@ ${button('sound', 'Turn sound on', 'volume-x')}
 ${button('help', 'How to play', 'circle-help')}
 </nav>
 <div id="level" role="status"></div>
+<div id="build-guide" role="status" hidden></div>
 <div id="hold" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="17" pathLength="1"/></svg></div>
 <div id="brush" class="panel" role="group" aria-label="Brush size" hidden>
 <span>Brush size</span>

@@ -31,6 +31,7 @@ export function attachGestures(
 ) {
   const canvas = renderer.domElement
   const indicator = document.getElementById('hold')!
+  const guide = document.getElementById('build-guide')!
   const pointers = new Map<number, Point>()
   let mode: Mode = 'idle'
   let space = false,
@@ -43,6 +44,7 @@ export function attachGestures(
     pending = 0
   let rendered: City | undefined
   let lastHit: string | undefined
+  let pressed: ReturnType<typeof pick>
 
   function setMode(next: Mode) {
     mode = next
@@ -52,6 +54,7 @@ export function attachGestures(
   function stopHold() {
     window.clearTimeout(holdTimer)
     indicator.className = ''
+    guide.hidden = true
   }
   function release() {
     stopHold()
@@ -115,10 +118,26 @@ export function attachGestures(
       rendered = stroke.draft
     }
     pick(...last, stroke.tool, size, true, true)
+    if (stroke instanceof Neighborhood) {
+      guide.hidden = !!stroke.lastBuilt
+      if (!guide.hidden) {
+        const sameRoof =
+          last === start &&
+          pressed &&
+          settings().city[pressed.id]?.[0] === stroke.tool
+        guide.textContent = sameRoof
+          ? 'Release to change height'
+          : 'Drag to open land or water'
+        const half = guide.offsetWidth / 2 + 8
+        guide.style.left =
+          Math.max(half, Math.min(innerWidth - half, last[0])) + 'px'
+        guide.style.top = (last[1] < 82 ? last[1] + 59 : last[1] - 59) + 'px'
+      }
+    }
   }
   function armHold(touch: boolean) {
     if (!stroke || stroke.tool === 'Bridge') return
-    const delay = levelLimits[stroke.tool] ? 330 : 270
+    const delay = 270
     indicator.style.left = start[0] + 'px'
     indicator.style.top = start[1] + 'px'
     indicator.style.setProperty('--delay', delay + 'ms')
@@ -127,9 +146,13 @@ export function attachGestures(
       if (mode !== 'waiting' || !stroke) return
       setMode('painting')
       indicator.classList.replace('waiting', 'ready')
-      if (stroke.tool === 'House' || stroke.tool === 'Tower')
+      if (stroke.tool === 'House' || stroke.tool === 'Tower') {
         stroke = new Neighborhood(stroke.draft, stroke.tool)
-      trace(start)
+        // A tall roof can project over open water behind it. Never start
+        // a new island back there while the user is holding the roof.
+        const tile = pressed && stroke.draft[pressed.id]
+        if (!tile || tile[0] === 'Land') trace(start)
+      } else trace(start)
       preview()
     }, delay)
   }
@@ -138,10 +161,21 @@ export function attachGestures(
     // Jitter inside the tap threshold should always affect just the original point.
     const tap = mode === 'waiting' || (last === start && !moved(to))
     const { tool } = stroke
-    const building = tap && levelLimits[tool]
+    const planted = stroke instanceof Neighborhood && stroke.lastBuilt
+    // Releasing a blocked hold mustn't replace the lot under the prompt.
+    if (
+      tap &&
+      stroke instanceof Neighborhood &&
+      !planted &&
+      (!pressed || stroke.draft[pressed.id]?.[0] !== tool)
+    ) {
+      release()
+      return
+    }
+    const building = tap && levelLimits[tool] && !planted
     if (building) {
       // A stationary hold still targets the roof, even after the ring fills.
-      const hit = pick(...start, tool, size)
+      const hit = pressed
       lastHit = hit?.id
       if (hit)
         stroke.draft =
@@ -154,9 +188,7 @@ export function attachGestures(
       if (!tap && levelLimits[tool]) document.body.classList.add('exploring')
       commit(draft, lastHit)
       if (building && lastHit) showLevel(lastHit)
-    } else if (!tap && levelLimits[tool])
-      toast('Drag across open ground or water to grow a street')
-    else if (tap)
+    } else if (tap)
       toast(
         !lastHit
           ? 'Build closer to the island'
@@ -215,7 +247,7 @@ export function attachGestures(
     stroke = new Stroke(config.city, config.tool, size)
     beginPicking()
     armHold(e.pointerType === 'touch')
-    pick(...start, stroke.tool, size, true)
+    pressed = pick(...start, stroke.tool, size, true)
   }
   canvas.onpointermove = (e) => {
     const from = pointers.get(e.pointerId)

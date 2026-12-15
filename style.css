@@ -636,6 +636,7 @@ canvas {
   }
 }
 
+#build-guide,
 #level {
   position: fixed;
   pointer-events: none;
@@ -647,6 +648,12 @@ canvas {
   font-size: 12px;
   font-weight: 650;
   line-height: 16px;
+}
+#build-guide {
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+#level {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   opacity: 0;

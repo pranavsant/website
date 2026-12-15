@@ -595,6 +595,24 @@ function paintStreet(city, tool, points) {
 }
 const streetLots = (city) => Object.values(city).filter((t) => t[3]?.site)
 
+test('the hold alone previews one stable lot before any pointer movement', () => {
+  for (const tool of ['House', 'Tower']) {
+    const city = initial()
+    const brush = new Neighborhood(city, tool)
+    brush.extend([7, 0])
+    const preview = brush.draft
+    const id = brush.lastBuilt
+    assert.equal(preview[id][0], tool)
+    assert.deepEqual(preview[id][3].site.lane, [7, 0])
+    assert.equal(city[id], undefined)
+    brush.extend([7, 0])
+    assert.equal(brush.draft, preview)
+    brush.extend([7, 3])
+    assert.equal(brush.draft[id][3].site, preview[id][3].site)
+    assert.equal(streetLots(preview).length, 1)
+  }
+})
+
 test('a house drag makes a walkable, planted street and retracing it does not stack floors', () => {
   const row = paintStreet({}, 'House', [
     [0, 0],

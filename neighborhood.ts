@@ -129,7 +129,7 @@ export class Neighborhood {
   lastBuilt?: string
   private original: City
   private previous?: Point
-  private anchor?: Point
+  private anchor!: Point
   private remaining = 0
   private count = 0
   private houses = 0
@@ -152,18 +152,22 @@ export class Neighborhood {
   }
 
   extend(to: Point) {
-    const from = (this.previous ??= to)
+    // Plant the first lot as soon as the hold completes. The street starts
+    // at the pointer, with the front door facing it. No heading needed yet.
+    if (!this.previous) {
+      this.previous = this.anchor = to
+      this.remaining = this.place(to, 0, -1)
+      return
+    }
+    const from = this.previous
     const length = distance(from, to)
-    // Wait for a heading before choosing the first side of the street.
-    if (!length || (!this.anchor && length < 0.12)) return
+    if (!length) return
     const dx = (to[0] - from[0]) / length,
       dz = (to[1] - from[1]) / length
     while (this.remaining <= length) {
       const x = from[0] + dx * this.remaining,
         z = from[1] + dz * this.remaining
-      const heading = this.anchor
-        ? Math.atan2(z - this.anchor[1], x - this.anchor[0])
-        : Math.atan2(dz, dx)
+      const heading = Math.atan2(z - this.anchor[1], x - this.anchor[0])
       this.anchor = [x, z]
       this.remaining += this.place(
         this.anchor,
@@ -177,7 +181,7 @@ export class Neighborhood {
 
   private place(lane: Point, nx: number, nz: number) {
     const [x, z] = lane
-    const retry = 0.32
+    const retry = 0.12
     const lot = this.draft[parcel(x, z)]
     if (Math.max(Math.abs(x), Math.abs(z)) > 13.9 || (lot && !lot[3]))
       return retry
