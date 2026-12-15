@@ -3,7 +3,8 @@ import { DetailBatch, type Detail } from './details'
 import * as T from 'three'
 import { waterfront, previewWaterfront } from './waterfront'
 import { random } from './models'
-import { key, resolution, type City } from './city'
+import { key, resolution, type City, type Point } from './city'
+import { roadWidth, type Streets } from './neighborhood'
 
 // The terrain vertices and the water shader sample the very same coastline.
 export const stride = 32 * resolution
@@ -38,6 +39,7 @@ let settled:
 function dressBanks(
   city: City,
   original: City,
+  paths: Streets,
   field: Float32Array,
   indices: number[],
   preview: boolean,
@@ -60,6 +62,16 @@ function dressBanks(
     layout.push(current)
   }
   const pose = new T.Object3D()
+  // The meadow scattering pass covers empty ground between lots. Keep
+  // decorative bushes off the asphalt, including corners and short ends.
+  const pavement: [Point, Point][] = []
+  for (const [id, edges] of paths) {
+    const start = original[id][3]!.site!.lane!
+    for (const { end, via } of edges) {
+      if (via) pavement.push([start, via])
+      pavement.push([via ?? start, end])
+    }
+  }
   for (const i of indices) {
     const f = field[i]
     if (preview && f !== settled.field[i]) continue
@@ -73,6 +85,23 @@ function dressBanks(
       z = (v - mid) / resolution
     const tile = city[key(Math.round(x), Math.round(z))]
     if (!tile?.[3] || tile[3].site || tile[3].link) continue
+    if (
+      !stone &&
+      pavement.some(([a, b]) => {
+        const dx = b[0] - a[0],
+          dz = b[1] - a[1]
+        const t = T.MathUtils.clamp(
+          ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz),
+          0,
+          1,
+        )
+        return (
+          (x - a[0] - t * dx) ** 2 + (z - a[1] - t * dz) ** 2 <
+          (roadWidth / 2 + 0.14) ** 2
+        )
+      })
+    )
+      continue
     const size = 0.12 + rand() * (stone ? 0.19 : 0.13)
     group(stone ? 'stone' : 'plant', x, stone ? -0.2 : 0, z)
     const angle = rand() * Math.PI * 2
@@ -241,6 +270,7 @@ function dressBanks(
 export function rebuildTerrain(
   city: City,
   original: City,
+  paths: Streets,
   preview: boolean,
   animate = false,
 ) {
@@ -358,6 +388,6 @@ export function rebuildTerrain(
   geom.setIndex(indices)
   geom.computeVertexNormals()
   geom.computeBoundingSphere()
-  dressBanks(city, original, field, banks, preview, animate)
+  dressBanks(city, original, paths, field, banks, preview, animate)
   return shore
 }

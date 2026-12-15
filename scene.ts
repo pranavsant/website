@@ -276,6 +276,7 @@ export function draw(next: City, changed?: string, preview = false) {
       rebuildTerrain(
         banks,
         city,
+        paths,
         preview,
         !reduced.matches &&
           (!!changed || finishTerrain || Object.keys(old).length > 0),
