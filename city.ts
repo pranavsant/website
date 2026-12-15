@@ -28,6 +28,7 @@ export type Site = {
   x: number
   z: number
   angle: number
+  scale?: number
   lane?: Point
   // A drag may end between lots. Store only the tip, then recheck the
   // ground whenever paths are rebuilt (including after a canal cut).
@@ -100,6 +101,8 @@ export function buildingSite(
   city: City,
   id: string,
   point: Point,
+  scale = 1,
+  accepts?: (x: number, z: number) => boolean,
 ): Site | undefined {
   const [a, b] = id.split(',').map(Number)
   const neighbors: Site[] = []
@@ -117,9 +120,17 @@ export function buildingSite(
     if (Math.abs(a - x) > 0.47 || Math.abs(b - z) > 0.47) return
     const distance = Math.hypot(x - point[0], z - point[1])
     if (distance >= score || !groundAt(city, x, z)) return
-    if (neighbors.some((s) => Math.hypot(s.x - x, s.z - z) < 0.98)) return
+    if (accepts && !accepts(x, z)) return
     if (
-      !radial.every(([dx, dz]) => groundAt(city, x + dx * 0.45, z + dz * 0.45))
+      neighbors.some(
+        (s) => Math.hypot(s.x - x, s.z - z) < 0.49 * (scale + (s.scale ?? 1)),
+      )
+    )
+      return
+    if (
+      !radial.every(([dx, dz]) =>
+        groundAt(city, x + dx * 0.45 * scale, z + dz * 0.45 * scale),
+      )
     )
       return
     best = [x, z]
@@ -144,7 +155,7 @@ export function buildingSite(
   }
   const angle =
     Math.hypot(sx, sz) > 1 ? Math.atan2(sx, sz) : (neighbors[0]?.angle ?? 0)
-  return { x, z, angle }
+  return scale === 1 ? { x, z, angle } : { x, z, angle, scale }
 }
 
 export function sculpt(
@@ -216,7 +227,10 @@ export function sculpt(
       }
       if (ground.site && tile) {
         const { x: u, z: v } = ground.site
-        if (add || Math.hypot(x - u, z - v) > radius + 0.44) {
+        if (
+          add ||
+          Math.hypot(x - u, z - v) > radius + 0.44 * (ground.site.scale ?? 1)
+        ) {
           next[id] = [tile[0], tile[1], null, ground]
           continue
         }

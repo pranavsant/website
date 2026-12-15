@@ -78,17 +78,9 @@ function street(
   )
     return
   function clear(p: Point, q: Point) {
-    const length = distance(p, q)
-    const dx = (q[0] - p[0]) / length,
-      dz = (q[1] - p[1]) / length
-    for (const { x, z } of sites) {
-      const along = Math.max(
-        0,
-        Math.min(length, (x - p[0]) * dx + (z - p[1]) * dz),
-      )
-      if (Math.hypot(x - p[0] - along * dx, z - p[1] - along * dz) < 0.49)
-        return false
-    }
+    const segment: [Point, Point] = [p, q]
+    for (const { x, z } of sites)
+      if (distanceToSegment(x, z, segment) < 0.49) return false
     return dry(city, p, q, roadWidth)
   }
   if (clear(a, b)) return { end: b }
@@ -184,6 +176,113 @@ export function streets(city: City) {
     if (tip) edges.push(tip)
   }
   return links
+}
+
+export function roadSegments(city: City, paths: Streets) {
+  const segments: [Point, Point][] = []
+  for (const [id, edges] of paths) {
+    const start = city[id][3]!.site!.lane!
+    if (!edges.length) segments.push([start, start])
+    for (const { end, via } of edges) {
+      if (via) segments.push([start, via])
+      segments.push([via ?? start, end])
+    }
+  }
+  return segments
+}
+
+export function distanceToSegment(
+  x: number,
+  z: number,
+  [a, b]: [Point, Point],
+) {
+  const dx = b[0] - a[0],
+    dz = b[1] - a[1]
+  const t = Math.min(
+    1,
+    Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)),
+  )
+  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz)
+}
+
+// A deliberate house tap can use a smaller footprint than the street
+// brush. Look across parcel seams, but stay close to the pointer.
+type HouseSpot = { id: string; site: Site; base: City }
+export function houseSpot(city: City, point: Point, paths: Streets) {
+  const [x, z] = point
+  const reach = 0.65
+  const roads = roadSegments(city, paths).filter(
+    (s) => distanceToSegment(x, z, s) < reach + 0.72,
+  )
+  const bridges: Link[] = []
+  const trees: Point[] = []
+  const candidates: string[] = []
+  let nearby = 0
+  for (let a = Math.round(x) - 2; a <= Math.round(x) + 2; a++)
+    for (let b = Math.round(z) - 2; b <= Math.round(z) + 2; b++) {
+      const id = key(a, b),
+        tile = city[id]
+      if (tile?.[3]?.link) bridges.push(tile[3].link)
+      const site = tile?.[3]?.site
+      if (site && Math.hypot(x - site.x, z - site.z) < 1.55) nearby++
+      if (tile?.[2]) trees.push(...tile[2].points)
+      if (
+        tile?.[0] === 'Land' &&
+        Math.max(Math.abs(a - x), Math.abs(b - z)) < reach + 0.5
+      )
+        candidates.push(id)
+    }
+  let best: HouseSpot | undefined
+  let score = Infinity
+  function search(base: City, ids: string[], scales: number[]) {
+    for (const scale of scales) {
+      const penalty = (1 - scale) * 0.65
+      if (score <= penalty) break
+      const radius = 0.46 * scale
+      for (const id of ids) {
+        const site = buildingSite(base, id, point, scale, (u, v) => {
+          const d = Math.hypot(x - u, z - v)
+          return (
+            d <= reach &&
+            d + penalty < score &&
+            !roads.some(
+              (s) =>
+                distanceToSegment(u, v, s) <
+                Math.max(0.5, radius + roadWidth / 2),
+            ) &&
+            !bridges.some((link) => nearDeck(link, u, v, radius)) &&
+            !trees.some(
+              ([tx, tz]) => Math.hypot(u - tx, v - tz) < radius + 0.12,
+            )
+          )
+        })
+        if (site) {
+          best = { id, site, base }
+          score = Math.hypot(x - site.x, z - site.z) + penalty
+        }
+      }
+    }
+  }
+  search(city, candidates, [1, 0.72, 0.55])
+  // If the only missing piece is the footing between lots, round off
+  // just that patch. Keep the new soil private until the edit is accepted.
+  const id = parcel(x, z)
+  if (
+    !best &&
+    nearby >= 2 &&
+    (!city[id] || city[id][0] === 'Land') &&
+    !bridges.some((link) => nearDeck(link, x, z, 0.65)) &&
+    !roads.some((s) => distanceToSegment(x, z, s) < roadWidth / 2)
+  ) {
+    const base = sculpt(city, x, z, 0.6, true)
+    if (base !== city && base[id]?.[0] === 'Land')
+      search(base, [id], [0.72, 0.55])
+  }
+  return best
+}
+
+export function fillHouse({ id, site, base }: HouseSpot): City {
+  return { ...base, [id]: ['House', 1, null, { ...base[id][3]!, site }] }
 }
 
 type RoadEnd = { id: string; lane: Point; point: Point }

@@ -647,16 +647,18 @@ export function lot(city: City, x: number, z: number, links?: Street[]) {
     return m
   }
   if (ground?.site) {
-    const { x: u, z: v, angle, lane } = ground.site
+    const { x: u, z: v, angle, lane, scale = 1 } = ground.site
     if (lane && links) {
       const [a, b] = lane
       m.local(a - x, 0, b - z, 0, () => {
-        m.path(u - a, v - b, 0, 0.38)
+        m.path(u - a, v - b, 0, 0.38 * scale)
         for (const edge of links) m.street(a, b, edge)
         m.junction(0, 0)
       })
     }
     m.local(u - x, 0.025, v - z, angle, () => {
+      if (scale !== 1)
+        m.frame.scale(new T.Vector3(scale, Math.sqrt(scale), scale))
       // Stone plinth with a short entry walk.
       m.add(round, '#d7b085', 0, -0.088, 0, 0.918, 0.17, 0.918)
       m.add(round, '#f0d2a0', 0, -0.008, 0, 0.9, 0.025, 0.9)
@@ -741,7 +743,9 @@ export function lot(city: City, x: number, z: number, links?: Street[]) {
         }
       }
       if (!dry) continue
-      m.local(u - x, 0, v - z, 0, () => m.path(du, dv, 0.4, 0.4))
+      m.local(u - x, 0, v - z, 0, () =>
+        m.path(du, dv, 0.4 * scale, 0.4 * (other.scale ?? 1)),
+      )
     }
     return m
   }

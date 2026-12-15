@@ -586,7 +586,7 @@ test('gulls tuck their wings on roofs, take off and skip missing perches', () =>
   }
 })
 
-import { Neighborhood, streets } from './neighborhood.ts'
+import { Neighborhood, streets, houseSpot, fillHouse } from './neighborhood.ts'
 
 function paintStreet(city, tool, points) {
   const brush = new Neighborhood(city, tool)
@@ -976,4 +976,48 @@ test('tower roads and continuations use parks and squares between towers without
     ),
   )
   assert.deepEqual(first.draft, prior)
+})
+
+test('a tight house tap fits a cottage and footing between two lots without moving the street', () => {
+  const city = paintStreet({}, 'House', [
+    [0, 0],
+    [10, 0],
+  ])
+  const before = structuredClone(city)
+  const paths = streets(city)
+  assert.equal(edit(city, '2,-1', 'House', [2, -1]), undefined)
+  const spot = houseSpot(city, [2, -1], paths)
+  assert.equal(spot.id, '2,-1')
+  assert.ok(spot.site.scale < 1)
+  const built = fillHouse(spot)
+  assert.equal(built[spot.id][0], 'House')
+  assert.equal(built[spot.id][3].site, spot.site)
+  assert.deepEqual(city, before)
+  assert.deepEqual(streets(built), paths)
+  for (const [id, t] of Object.entries(before)) {
+    if (t[0] !== 'Land') assert.deepEqual(built[id].slice(0, 3), t.slice(0, 3))
+    if (t[3]?.site) assert.deepEqual(built[id][3].site, t[3].site)
+  }
+  const taller = edit(JSON.parse(JSON.stringify(built)), spot.id, 'House')
+  assert.equal(taller[spot.id][1], 2)
+  assert.deepEqual(taller[spot.id][3].site, spot.site)
+})
+
+test('house taps can snap across a parcel edge but never build on a road or isolated sliver', () => {
+  const city = paintStreet({}, 'House', [
+    [0, 0],
+    [10, 0],
+  ])
+  const paths = streets(city)
+  const spot = houseSpot(city, [6.51, 1.13], paths)
+  assert.equal(spot.id, '6,1')
+  assert.equal(spot.base, city)
+  const built = fillHouse(spot)
+  assert.equal(built['7,1'], city['7,1'])
+  assert.deepEqual(streets(built), paths)
+  assert.equal(houseSpot(city, [1, 0], paths), undefined)
+  const land = new Stroke({}, 'Land')
+  land.stamp('0,0', [0, 0])
+  assert.equal(houseSpot(land.draft, [1, 0], new Map()), undefined)
+  assert.equal(houseSpot(land.draft, [0, 0], new Map()).site.scale, undefined)
 })
