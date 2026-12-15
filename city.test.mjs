@@ -736,3 +736,26 @@ test('a narrow painted spit can take cottages without adding land or paving the 
     assert.equal(built[id][3].rows, land.draft[id][3].rows)
   assert.equal(streets(built).size, 0)
 })
+
+test('a short tower walk brings people out to the fountain and keeps its square editable', () => {
+  const city = paintStreet({}, 'Tower', [
+    [0, 0],
+    [2, 0],
+  ])
+  const [id, square] = Object.entries(city).find(([, t]) => t[0] === 'Fountain')
+  const { x, z } = square[3].site
+  const crowd = walkers()
+  crowd.layout(city)
+  let visited = false
+  for (let i = 0; i < 500; i++) {
+    crowd.advance(0.05, 1)
+    if (crowd.poses().some((p) => Math.hypot(x - p.x, z - p.z) < 0.48))
+      visited = true
+  }
+  assert.ok(visited)
+  const erase = new Stroke(city, 'Erase')
+  erase.stamp(id, [x, z])
+  assert.equal(erase.draft[id][0], 'Land')
+  assert.equal(erase.draft[id][3].rows, square[3].rows)
+  assert.equal(footpaths(erase.draft).has(square[3].site.lane.join(',')), false)
+})

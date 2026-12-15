@@ -93,9 +93,9 @@ export function footpaths(city: City, lanes = streets(city)) {
           : 0
       link(n, node(x + shift, b - s * 0.21, 'door'))
     }
-    if (tile(x, z + 1) === 'Fountain')
+    if (tile(x, z + 1) === 'Fountain' && !city[key(x, z + 1)][3])
       link(n, node(x, z + 0.568, 'fountain', 0))
-    if (tile(x + 1, z) === 'Fountain')
+    if (tile(x + 1, z) === 'Fountain' && !city[key(x + 1, z)][3])
       link(n, node(x + 0.568, z, 'fountain', half))
   }
   if (tile(-1, 2) === 'Gate' && at(0, 2) && at(-1, 1)) {
@@ -104,7 +104,7 @@ export function footpaths(city: City, lanes = streets(city)) {
     link(corner, at(0, 2))
   }
   // The Campanile blocks the direct axis. Wrap the walk around its base.
-  if (tile(0, 0) === 'Tower') {
+  if (tile(0, 0) === 'Tower' && !city['0,0'][3]) {
     const west = node(-0.413, -0.41),
       east = node(0.413, -0.41),
       north = node(0, -0.41)
@@ -235,7 +235,9 @@ export function walkers() {
     doors = [...graph.values()].filter(
       (n) =>
         n.type === 'door' &&
-        [...pathsFrom(n).keys()].some((p) => p !== n && p.type === 'door'),
+        [...pathsFrom(n).keys()].some(
+          (p) => p !== n && (p.type === 'door' || p.type === 'fountain'),
+        ),
     )
     for (const w of groups) {
       if (w.trip)

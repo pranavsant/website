@@ -186,12 +186,14 @@ export class Neighborhood {
     if (this.spans.some((s) => nearDeck(s, x, z, offshore ? 1.8 : 0.15)))
       return retry
     let tower = this.tool === 'Tower'
+    let nearFountain = false
     for (const site of this.sites) {
       const d = Math.hypot(site.x - x, site.z - z)
       if (d < 0.92 || (site.lane && distance(site.lane, lane) < 1.12))
         return retry
       if (site.kind === 'Bridge' && offshore && d < 2.2) return retry
-      if (site.kind === 'Tower' && d < (this.count ? 5.2 : 4.1)) tower = false
+      if (site.kind === 'Tower' && d < (this.count ? 5.2 : 3.5)) tower = false
+      if (site.kind === 'Fountain' && d < 4) nearFountain = true
     }
     const random = sequence(Math.round(x * 71371 + z * 51787 + 98360))
     const court =
@@ -199,7 +201,7 @@ export class Neighborhood {
     const kind: Stop = tower
       ? 'Tower'
       : court
-        ? this.squares % 2
+        ? nearFountain || this.squares % 2
           ? 'Square'
           : 'Fountain'
         : 'House'
@@ -242,7 +244,11 @@ export class Neighborhood {
         this.sites.some(
           (s) =>
             Math.hypot(site.x - s.x, site.z - s.z) <
-              (s.kind === 'Trees' ? 0.9 : 1.24) ||
+              (tower && s.kind === 'Tower'
+                ? 4
+                : s.kind === 'Trees'
+                  ? 0.9
+                  : 1.24) ||
             (s.lane && distance(p, s.lane) < 0.65),
         )
       )

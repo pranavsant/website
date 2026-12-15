@@ -281,6 +281,7 @@ export function draw(next: City, changed?: string, preview = false) {
           (!!changed || finishTerrain || Object.keys(old).length > 0),
       ),
     )
+  const growing = new Map<string, number>()
   for (const [id, m] of lots) {
     const [x, z] = id.split(',').map(Number)
     const edges = [key(x + 1, z), key(x - 1, z), key(x, z + 1), key(x, z - 1)]
@@ -300,6 +301,16 @@ export function draw(next: City, changed?: string, preview = false) {
       (next[id][2]?.island || edges.every((k) => previous[k] === banks[k]))
     )
       continue
+    // A new neighbor can extend the pavement on a still-growing lot.
+    // Rebuild the mesh without snapping its roof to full height.
+    if (
+      m.userData.start !== undefined &&
+      old[id][3]?.site &&
+      old[id][3]?.site === next[id]?.[3]?.site &&
+      old[id][0] === next[id][0] &&
+      old[id][1] === next[id][1]
+    )
+      growing.set(id, m.userData.start)
     scene.remove(m)
     m.geometry.dispose()
     lots.delete(id)
@@ -312,7 +323,8 @@ export function draw(next: City, changed?: string, preview = false) {
     m.position.set(x, 0, z)
     m.updateMatrixWorld()
     m.name = id
-    if (
+    if (growing.has(id)) m.userData.start = growing.get(id)
+    else if (
       changed &&
       (changed === id || !old[id] || old[id][0] === 'Land') &&
       !(old[id]?.[0] === 'Trees' && city[id][0] === 'Trees') &&
@@ -439,6 +451,10 @@ export function pick(
       ? key(Math.round(hit.point.x), Math.round(hit.point.z))
       : hit.object.name
   const onPlane = ray.ray.intersectPlane(plane, ground)
+  // Paths share a mesh with a building, sometimes two parcels away.
+  // Clicking the paving should target the ground under the pointer.
+  if (onPlane && hit.point.y < 0.02 && city[id]?.[3]?.site?.lane)
+    id = key(Math.round(onPlane.x), Math.round(onPlane.z))
   if (hit.object === water && onPlane) {
     const at = key(Math.round(onPlane.x), Math.round(onPlane.z))
     if (city[at]?.[3] || city[id]?.[3]) id = at
