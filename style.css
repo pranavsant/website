@@ -182,6 +182,7 @@ b {
   font-size: 13px;
   font-weight: 650;
   gap: 3px;
+  white-space: nowrap;
 }
 #palette svg {
   height: 39px;
@@ -488,7 +489,8 @@ header,
   }
 }
 #brush[hidden],
-body:has(#brush:not([hidden])) #hint {
+#brush:has(+ #hint.preview),
+#brush:not([hidden]) + #hint:not(.preview) {
   display: none;
 }
 #brush {
@@ -556,28 +558,58 @@ canvas {
     padding: 3px;
   }
 }
-#palette [data-tool='Hand'] svg {
-  fill: #ffdaaa;
-  color: #815d42;
-  padding: 4px;
-  stroke-width: 1.4;
-  transform: rotate(-12deg);
-}
-.hand #hint span:first-child,
-.hand #hint span:nth-child(3),
-.bridge #hint span:nth-child(3) {
+#hint [hidden],
+#hint:not(.preview) kbd,
+#hint.preview:not(.rotate) .camera {
   display: none;
 }
-.hand #hint:after {
-  content: 'Drag to rotate · Pinch to zoom';
+#hint.preview {
+  display: flex;
+  bottom: 120px;
+  width: max-content;
+  max-width: 94vw;
+  padding: 9px 17px;
+  background: var(--paper);
+  box-shadow: 0 3px 12px #254e531a;
+  border-radius: 22px;
+  color: var(--ink);
+  opacity: 1;
+  transition: none;
 }
-.bridge #hint:after {
-  content: 'Tap to connect shores · Drag to rotate';
+#hint kbd {
+  border: 1px solid #77929166;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  font: inherit;
+  padding: 1px 6px;
 }
-@media (min-width: 651px) {
-  .hand #hint:after,
-  .bridge #hint:after {
-    content: none;
+@media (max-width: 1040px), (max-height: 670px) {
+  #palette .verb {
+    display: none;
+  }
+  #palette button span::first-letter {
+    text-transform: uppercase;
+  }
+}
+@media (max-width: 900px), (max-height: 670px) {
+  #hint.preview {
+    bottom: 180px;
+    gap: 12px;
+  }
+}
+@media (max-width: 650px) {
+  #hint.preview {
+    bottom: calc(145px + max(16px, env(safe-area-inset-bottom)));
+    gap: 0;
+  }
+  #hint kbd {
+    display: none;
+  }
+  #hint:after {
+    max-width: 83vw;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
   }
 }
 @media (max-width: 360px) {

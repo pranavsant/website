@@ -23,6 +23,21 @@ try {
   const screenshot = (name) =>
     page.screenshot({ path: '/tmp/' + name + '.png' })
   await screenshot('coast')
+  // Hover is a preview. It must not switch the active tool.
+  await page.locator('[data-tool=Tower]').hover()
+  assert.equal(
+    await page.locator('#palette [aria-pressed=true]').innerText(),
+    'House',
+  )
+  assert.equal(await page.locator('#hint kbd').innerText(), '2')
+  assert.match(
+    await page.locator('#paint-hint').innerText(),
+    /road with towers/,
+  )
+  await page.locator('[data-tool=Bridge]').hover()
+  assert.equal(await page.locator('#paint').isVisible(), false)
+  await page.mouse.move(10, 10)
+  assert.match(await page.locator('#click-hint').innerText(), /house/)
   if (process.argv.includes('--fallback')) {
     const { writeFile } = await import('node:fs/promises')
     const data = await page
@@ -412,7 +427,12 @@ try {
   await click('light')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(1300)
-  await page.locator('[data-tool=House]').click()
+  await page.locator('[data-tool=Tower]').tap()
+  assert.match(
+    await page.locator('#hint').getAttribute('data-mobile'),
+    /clock tower/,
+  )
+  await page.locator('[data-tool=House]').tap()
   await screenshot('phone')
   const client = await page.context().newCDPSession(page)
   const touch = (type, ...points) =>
@@ -434,6 +454,7 @@ try {
   await settle(start)
   await page.locator('[data-tool=Trees]').tap()
   await page.keyboard.press('[')
+  assert.match(await page.locator('#brush span').innerText(), /grove/)
   await screenshot('brush-phone')
   await page.touchscreen.tap(140, 250)
   assert.equal(

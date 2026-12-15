@@ -8,7 +8,6 @@ import {
   Moon,
   Sunset,
   ArrowUpLeft,
-  Hand,
   Timer,
   Camera,
   Volume2,
@@ -22,19 +21,20 @@ import {
 } from 'lucide'
 import { frameCity, draw, renderer, hide, home, lighting } from './scene'
 import { attachGestures } from './gestures'
-import { initial, type City, type Kind } from './city'
-import { icons } from './tools'
+import { initial, type City } from './city'
+import { actions, icons, type Tool } from './tools'
 
-const tips: Record<string, string> = {
-  House:
-    'Click for a house. Hold, then drag to draw or extend a residential road (1)',
-  Tower:
-    'Click for a clock tower. Hold, then drag for a road with towers and gardens (2)',
-  Trees: 'Click to plant. Hold, then drag to grow a grove (3)',
-  Land: 'Click to add land. Hold, then drag to extend the shore (8)',
-  Water: 'Click to dig. Hold, then drag to cut a channel (4)',
-  Bridge: 'Click the water between two shores to bridge them (5)',
-  Erase: 'Click to remove a layer. Hold, then drag to erase an area (6)',
+const tools = Object.keys(actions) as Tool[]
+function toolButton(tool: Tool) {
+  const { key, label, tap, drag } = actions[tool]
+  const description = tap
+    ? 'Tap to ' + tap + (drag ? '. Hold, then drag to ' + drag : '')
+    : 'Drag to rotate or tilt without editing'
+  const [verb, noun] = label.split(' ')
+  const caption = noun
+    ? `<span><span class="verb">${verb} </span>${noun}</span>`
+    : label
+  return `<button aria-pressed="${tool === 'House'}" data-tool="${tool}" aria-label="${label}" aria-keyshortcuts="${key}" aria-description="${description}"><svg aria-hidden="true" viewBox="0 0 48 48">${icons[tool]}</svg>${caption}</button>`
 }
 const button = (id: string, title: string, icon: string) =>
   `<button id="${id}" title="${title}" aria-label="${title}"><i data-lucide="${icon}"></i></button>`
@@ -53,17 +53,14 @@ ${button('help', 'How to play', 'circle-help')}
 <span>Brush size</span>
 ${['Small', 'Medium', 'Large'].map((name, i) => `<button aria-label="${name} brush" title="${name} brush" aria-pressed="${i === 0}"><i style="width:${8 + i * 5}px"></i></button>`).join('')}
 </div>
-<div id="hint"><span><i data-lucide="mouse-pointer-2"></i><span id="click-hint"></span></span><span><i data-lucide="move-horizontal"></i>Drag to rotate</span><span><i data-lucide="timer"></i><span id="paint-hint"></span></span><span><i data-lucide="zoom-in"></i>Scroll to zoom</span></div>
-<div class="panel" id="palette" role="group" aria-label="Building tools">${Object.entries(
-    icons,
-  )
-    .map(
-      ([tool, svg], i) =>
-        `<button aria-pressed="${!i}" data-tool="${tool}" title="${tips[tool]}"><svg aria-hidden="true" viewBox="0 0 48 48">${svg}</svg>${tool}</button>`,
-    )
-    .join(
-      '',
-    )}<button data-tool="Hand" aria-pressed="false" title="Explore without editing (7)"><i data-lucide="hand"></i>Hand</button></div>
+<div id="hint">
+  <kbd></kbd>
+  <span id="tap"><i data-lucide="mouse-pointer-2"></i><span id="click-hint"></span></span>
+  <span class="camera"><i data-lucide="move-horizontal"></i>Drag to rotate</span>
+  <span id="paint"><i data-lucide="timer"></i><span id="paint-hint"></span></span>
+  <span class="camera"><i data-lucide="zoom-in"></i>Scroll to zoom</span>
+</div>
+<div class="panel" id="palette" role="group" aria-label="Building tools">${tools.map(toolButton).join('')}</div>
 <div class="panel" id="history">${button('undo', 'Undo', 'undo-2')}${button('redo', 'Redo', 'redo-2')}<b></b>${button('reset', 'Restore starting city', 'rotate-ccw')}</div>
 ${button('center', 'Show introduction and return to the starting view (H)', 'arrow-up-left')}
 <div class="panel" id="view">${button('light', 'Switch to sunset', 'sun')}<b></b>${button('photo', 'Download city as PNG', 'camera')}</div>
@@ -81,7 +78,6 @@ const refresh = () =>
       Moon,
       Sunset,
       ArrowUpLeft,
-      Hand,
       Timer,
       Camera,
       Volume2,
@@ -102,7 +98,7 @@ canvas.setAttribute(
 )
 const storage = 'pranav.coast.v1'
 let city = initial(),
-  tool: Kind | 'Hand' = 'House',
+  tool: Tool = 'House',
   phase = 0
 let timer = 0
 function toast(message: string) {
@@ -226,15 +222,15 @@ $('help').onclick = () =>
     'Build your coast',
     `<p>Tap with <strong>House</strong> or <strong>Tower</strong> to place one building. Tap a matching roof to add a floor. Houses cycle through 7 levels and towers through 4.</p>
     <p><strong>Draw a road.</strong> Hold on open land or water until the first lot appears, then drag. House adds homes, gardens and squares. Tower spaces out clock towers with gardens and plazas. If another tower is too close, drag farther away or tap to place just one tower.</p>
-    <p><strong>Extend a road.</strong> Hold either tool at a road end, then drag outward. Undo removes just the last stroke. On a narrow shore, widen the bank with Land first.</p>
-    <p>Hold, then drag with <strong>Land</strong> to grow an island or <strong>Trees</strong> to plant a grove. Start near the shore to join it. <strong>Water</strong> cuts channels, even through buildings. <strong>Erase</strong> removes one layer per pass. Use the dots or [ and ] to change brush size.</p>
-    <p>Tap the water between two shores with <strong>Bridge</strong> to span a gap of up to five tiles.</p><p>Drag to rotate. Choose <strong>Hand</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
+    <p><strong>Extend a road.</strong> Hold either tool at a road end, then drag outward. Undo removes just the last stroke. On a narrow shore, widen the bank with Add land first.</p>
+    <p>Hold, then drag with <strong>Add land</strong> to grow an island or <strong>Plant</strong> to grow a grove. Start near the shore to join it. <strong>Dig canal</strong> cuts channels, even through buildings. <strong>Erase</strong> removes one layer per pass. Use the dots or [ and ] to change brush size.</p>
+    <p>Tap the water between two shores with <strong>Bridge</strong> to span a gap of up to five tiles.</p><p>Drag to rotate. Choose <strong>Rotate</strong> to explore without editing. Right-drag and Space-drag always rotate. The scene pauses while you rotate and resumes when you let go. Turn on sound to hear the waves. Scroll or pinch to zoom.</p><p>Press 8 for Add land, 1–7 for the other tools, Z to undo, Y to redo and H to fit the whole city in view.</p>`,
   )
 $('close').onclick = () => dialog.close()
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close()
 }
-const sizes: Partial<Record<Kind | 'Hand', number>> = {
+const sizes: Partial<Record<Tool, number>> = {
   Land: 1,
   Trees: 0,
   Erase: 0,
@@ -253,45 +249,64 @@ function selectSize(index: number) {
   hide()
 }
 brushButtons.forEach((b, i) => (b.onclick = () => selectSize(i)))
-const brushActions: Partial<Record<Kind, string>> = {
-  Trees: 'plant trees',
-  Land: 'add land',
-  Water: 'cut a channel',
-  Erase: 'erase',
+const hint = $('hint')
+function showToolHint(name = tool, preview = false) {
+  const { tap, drag, key } = actions[name]
+  hint.classList.toggle('preview', preview)
+  hint.classList.toggle('rotate', name === 'Hand')
+  hint.querySelector('kbd')!.textContent = String(key)
+  $('tap').hidden = !tap
+  $('paint').hidden = !drag
+  $('click-hint').textContent = tap ? 'Click to ' + tap : ''
+  $('paint-hint').textContent = drag ? 'Hold, then drag to ' + drag : ''
+  hint.dataset.mobile =
+    !preview && (name === 'House' || name === 'Tower')
+      ? 'Tap for a ' +
+        name.toLowerCase() +
+        ' · Drag to rotate · Hold + drag for roads'
+      : tap
+        ? 'Tap to ' +
+          tap +
+          (drag ? ' · Hold + drag to ' + drag : ' · Drag to rotate')
+        : 'Drag to rotate or tilt · Pinch to zoom'
 }
-function showToolHint() {
-  if (tool === 'Hand') return
-  const action = brushActions[tool]
-  if (action) {
+
+function selectTool(name: Tool) {
+  clearGesture()
+  tool = name
+  document.body.classList.toggle('hand', tool === 'Hand')
+  const size = sizes[tool]
+  $('brush').hidden = size === undefined
+  if (size !== undefined) {
+    selectSize(size)
     $('brush').querySelector('span')!.textContent =
-      'Hold, then drag to ' + action
-    return
+      'Hold, then drag to ' + actions[tool].drag
   }
-  const tower = tool === 'Tower'
-  const building = tower ? 'a tower' : 'a house'
-  $('click-hint').textContent =
-    tool === 'Bridge' ? 'Click a gap to bridge it' : 'Click for ' + building
-  $('paint-hint').textContent = 'Hold, then drag to draw or extend a road'
-  $('hint').dataset.mobile =
-    'Tap for ' + building + ' · Drag to rotate · Hold + drag for roads'
+  showToolHint(tool, size === undefined)
+  hide()
+  buttons.forEach((b) =>
+    b.setAttribute('aria-pressed', String(b.dataset.tool === tool)),
+  )
 }
+
 showToolHint()
 const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-tool]')]
-buttons.forEach(
-  (b) =>
-    (b.onclick = () => {
-      clearGesture()
-      tool = b.dataset.tool as typeof tool
-      document.body.classList.toggle('hand', tool === 'Hand')
-      document.body.classList.toggle('bridge', tool === 'Bridge')
-      showToolHint()
-      const size = sizes[tool]
-      $('brush').hidden = size === undefined
-      if (size !== undefined) selectSize(size)
-      hide()
-      buttons.forEach((el) => el.setAttribute('aria-pressed', String(el === b)))
-    }),
-)
+for (const button of buttons) {
+  const name = button.dataset.tool as Tool
+  button.onclick = () => selectTool(name)
+  button.onpointerenter = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse')
+      showToolHint(name, name !== tool || sizes[tool] === undefined)
+  }
+  button.onfocus = () => {
+    if (button.matches(':focus-visible')) showToolHint(name, true)
+  }
+  button.onblur = () => showToolHint()
+}
+$('palette').onpointerleave = (e) => {
+  if (e.pointerType === 'mouse') showToolHint()
+}
+canvas.addEventListener('pointerdown', () => showToolHint())
 window.addEventListener('keydown', (e) => {
   if (dialog.open || e.altKey) return
   const k = e.key.toLowerCase()
@@ -302,17 +317,8 @@ window.addEventListener('keydown', (e) => {
     if (k === 'h') recenter()
     if (k === '[' || k === ']')
       selectSize((sizes[tool] ?? 0) + (k === ']' ? 1 : -1))
-    const shortcut = [
-      'House',
-      'Tower',
-      'Trees',
-      'Water',
-      'Bridge',
-      'Erase',
-      'Hand',
-      'Land',
-    ][+k - 1]
-    if (shortcut) buttons.find((b) => b.dataset.tool === shortcut)?.click()
+    const shortcut = tools.find((name) => actions[name].key === Number(k))
+    if (shortcut) selectTool(shortcut)
   }
 })
 
